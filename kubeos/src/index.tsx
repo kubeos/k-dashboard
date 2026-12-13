@@ -14,7 +14,9 @@ import { BRAND, PRODUCT_NAME } from "./brand";
 // Disks is imported FIRST of the KubeOS pages: Headlamp appends plugin entries after its own, and the
 // order of these imports is the order they appear. It used to be moved into position with DOM surgery,
 // which broke other groups' child lists (see the note in disks.tsx).
-import "./disks";
+// The Disks pages (LVM, LVM-Thin) are now built into the frontend (fork); the plugin no
+// longer registers them.
+// import "./disks";
 // The "Add node" page: join further machines to this cluster from the dashboard.
 // Imported for its side effect -- it registers its own route and sidebar entry.
 import "./addnode";

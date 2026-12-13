@@ -1,0 +1,156 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: lvmvolumegroups.storage.kubeos.io
+  labels:
+    kubeos.in/component: lvm
+spec:
+  group: storage.kubeos.io
+  scope: Cluster
+  names:
+    plural: lvmvolumegroups
+    singular: lvmvolumegroup
+    kind: LVMVolumeGroup
+    shortNames:
+      - lvmvg
+    categories:
+      - kubeos
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Node
+          type: string
+          jsonPath: .spec.nodeName
+        - name: Device
+          type: string
+          jsonPath: .spec.device
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Size
+          type: string
+          jsonPath: .status.size
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - nodeName
+                - device
+              properties:
+                nodeName:
+                  type: string
+                  description: The machine whose disk this is.
+                device:
+                  type: string
+                  description: Whole disk to turn into a physical volume (e.g. /dev/vdb).
+                name:
+                  type: string
+                  description: Volume group name; defaults to metadata.name.
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Created
+                    - Error
+                message:
+                  type: string
+                vgName:
+                  type: string
+                size:
+                  type: string
+                free:
+                  type: string
+                observedGeneration:
+                  type: integer
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: lvmthinpools.storage.kubeos.io
+  labels:
+    kubeos.in/component: lvm
+spec:
+  group: storage.kubeos.io
+  scope: Cluster
+  names:
+    plural: lvmthinpools
+    singular: lvmthinpool
+    kind: LVMThinPool
+    shortNames:
+      - lvmtp
+    categories:
+      - kubeos
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Node
+          type: string
+          jsonPath: .spec.nodeName
+        - name: VG
+          type: string
+          jsonPath: .spec.volumeGroup
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Size
+          type: string
+          jsonPath: .status.size
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - nodeName
+                - volumeGroup
+              properties:
+                nodeName:
+                  type: string
+                  description: The machine whose volume group this is.
+                volumeGroup:
+                  type: string
+                  description: Existing volume group to create the thin pool in.
+                name:
+                  type: string
+                  description: Thin pool name; defaults to metadata.name.
+                size:
+                  type: string
+                  description: Size with a unit (8g, 512m); empty means 100%FREE.
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Created
+                    - Error
+                message:
+                  type: string
+                lvName:
+                  type: string
+                size:
+                  type: string
+                observedGeneration:
+                  type: integer
