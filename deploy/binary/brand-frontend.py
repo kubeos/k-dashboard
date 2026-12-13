@@ -52,6 +52,24 @@ SPLASH_CSS = """<style>
       }
     </style>"""
 
+# Runs inside the splash div. If the app has not mounted after 15 s, replace the ring with
+# a Reload button: the splash can otherwise spin for ever when one request fails.
+WATCHDOG = """<script>
+      (function () {
+        var started = Date.now();
+        var timer = setInterval(function () {
+          if (!document.querySelector('.kubeos-spinner')) { clearInterval(timer); return; }
+          if (Date.now() - started < 5000) return;
+          clearInterval(timer);
+          var splash = document.querySelector('.splash');
+          if (!splash) return;
+          splash.innerHTML = '<div style="text-align:center;color:#c9cfc6;font:14px/1.6 system-ui,sans-serif">' +
+            '<p style="margin:0 0 12px">The dashboard is taking longer than usual.</p>' +
+            '<button onclick="location.reload()" style="background:#A3F000;color:#050B05;border:0;border-radius:6px;padding:8px 16px;font:600 14px system-ui,sans-serif;cursor:pointer">Reload</button></div>';
+        }, 1000);
+      })();
+    </script>"""
+
 MANIFEST = {
     "short_name": "KubeOS",
     "name": "KubeOS",
@@ -110,6 +128,25 @@ def main() -> int:
     if style_count != 1:
         die("could not find the splash <style> block in index.html")
     html = replace_once(html, 'class="loader"', 'class="kubeos-spinner"', "loader span")
+
+    # 1b. A watchdog for the splash. The app waits for Headlamp's bundles AND the KubeOS
+    #     plugin before it mounts, so a slow first load (or one failed request) leaves the
+    #     ring spinning for ever. After 15 s the ring becomes a Reload button, which turns
+    #     "stuck" into "recoverable". The preload starts the plugin fetch earlier: it is
+    #     the largest single request on the critical path.
+    html = replace_once(
+        html,
+        "</head>",
+        '<link rel="preload" href="/plugins/kubeos/main.js" as="script">\n</head>',
+        "head close",
+    )
+    html = replace_once(
+        html,
+        '<span class="kubeos-spinner" role="status" aria-live="polite" aria-label="Loading"></span>',
+        '<span class="kubeos-spinner" role="status" aria-live="polite" aria-label="Loading"></span>'
+        + WATCHDOG,
+        "splash span",
+    )
 
     # 2. The tab icon: Headlamp's files are replaced below; drop the mask-icon link
     #    (a monochrome Headlamp mark Safari would otherwise use) and retheme the page.

@@ -170,7 +170,7 @@ fi
 log "assembling $NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/share/frontend" "$STAGE/share/plugins/kubeos" \
-    "$STAGE/systemd" "$STAGE/console"
+    "$STAGE/systemd" "$STAGE/console" "$STAGE/nfs"
 
 TMP=$CACHE/extract
 rm -rf "$TMP"; mkdir -p "$TMP"
@@ -208,6 +208,8 @@ chmod 0755 "$STAGE/trustca.sh"
 # The host console: the node's own PTY over TLS, so the Shell button creates no Pod.
 cp "$HERE/console.py" "$STAGE/console/console.py"
 chmod 0644 "$STAGE/console/console.py"
+# The NFS controller: NFSExport objects -> mount + PV/PVC + status (no Pod).
+cp -a "$HERE/../nfs/." "$STAGE/nfs/"
 cp "$HERE/README.md" "$STAGE/"
 chmod 0755 "$STAGE/install.sh" "$STAGE/uninstall.sh"
 # We redistribute upstream's binary, so upstream's licence and notice travel with it.

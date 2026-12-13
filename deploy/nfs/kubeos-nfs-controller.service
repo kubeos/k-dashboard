@@ -1,0 +1,22 @@
+[Unit]
+Description=KubeOS NFS controller (NFSExport -> mount + PV/PVC)
+Documentation=https://github.com/skmdab/kubeos-dashboard
+# The controller talks to the API server and mounts exports on this node, so it is
+# useless before the API answers. Control-plane only: the mount it manages is the one
+# the dashboard browses, and the PV/PVC it creates are cluster objects.
+After=kube-apiserver.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/kubernetes/admin.conf
+
+[Service]
+Type=simple
+# ROOT ON PURPOSE: mounting an NFS export and reading the admin kubeconfig both need it.
+# The controller only ever mounts under /run/kubeos-nfs and creates PV/PVC/StorageClass
+# objects; it never runs a shell or touches user data.
+ExecStart=/usr/bin/python3 /usr/lib/kubeos-nfs/controller.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

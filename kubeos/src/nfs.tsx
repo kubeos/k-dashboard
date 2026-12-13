@@ -65,6 +65,13 @@ const PATH = "/kubeos-storage/nfs";
 /** Must match /usr/share/kubeos/examples/nfs-static-pv.yaml on the Platform side. */
 const CLASS_NAME = "nfs-static";
 /**
+ * The NFSExport CRD is the source of truth: the page creates one object and the
+ * kubeos-nfs-controller on the control plane mounts the export, creates the PV/PVC
+ * and writes the status. The page is a view of those objects, the way Headlamp's
+ * own Storage pages are views of PVs and PVCs.
+ */
+const NFS_API = "/apis/storage.kubeos.io/v1alpha1/nfsexports";
+/**
  * NFSv4.1 needs no rpcbind and no portmapper on the client, and pinning the
  * protocol turns "protocol not supported" (a v4 export mounted as v3) into a clear
  * failure instead of a silent one. `hard` keeps retrying rather than failing a
@@ -121,50 +128,35 @@ async function readNfs(): Promise<{
   volumes: NfsVolume[];
   classPresent: boolean;
 }> {
-  const [pvList, scList, pvcList] = await Promise.all([
-    apiJson<{ items: any[] }>("/api/v1/persistentvolumes"),
-    apiJson<{ items: any[] }>("/apis/storage.k8s.io/v1/storageclasses"),
-    // One list instead of one request per volume, and it is the only way to tell a
-    // live claim from the claimRef a released PV keeps.
-    apiJson<{ items: any[] }>("/api/v1/persistentvolumeclaims"),
-  ]);
-  const liveClaims = new Set(
-    (pvcList?.items ?? []).map(
-      (pvc: any) => `${pvc?.metadata?.namespace}/${pvc?.metadata?.name}`
-    )
-  );
-
-  const volumes: NfsVolume[] = (pvList?.items ?? [])
-    .filter((pv: any) => pv?.spec?.nfs)
-    .map((pv: any) => {
-      const claimRef = pv?.spec?.claimRef;
+  const list = await apiJson<{ items: any[] }>(NFS_API);
+  const volumes: NfsVolume[] = (list?.items ?? [])
+    .map((item: any) => {
+      const spec = item?.spec ?? {};
+      const status = item?.status ?? {};
+      const claim = spec?.claim ?? {};
+      const claimName = claim?.name
+        ? `${claim.namespace ?? "?"}/${claim.name}`
+        : null;
       return {
-        name: pv.metadata?.name ?? "?",
-        server: pv.spec.nfs.server ?? "?",
-        path: pv.spec.nfs.path ?? "?",
-        capacity: pv.spec?.capacity?.storage ?? "-",
-        accessModes: pv.spec?.accessModes ?? [],
-        mountOptions: pv.spec?.mountOptions ?? [],
-        reclaimPolicy: pv.spec?.persistentVolumeReclaimPolicy ?? "-",
-        storageClassName: pv.spec?.storageClassName ?? "",
-        phase: pv.status?.phase ?? "Unknown",
-        claim: claimRef?.name
-          ? `${claimRef.namespace ?? "?"}/${claimRef.name}`
-          : null,
-        claimExists: Boolean(
-          claimRef?.name &&
-            liveClaims.has(`${claimRef.namespace ?? "?"}/${claimRef.name}`)
-        ),
-        readOnly: Boolean(pv.spec.nfs.readOnly),
-        created: pv.metadata?.creationTimestamp ?? "",
+        name: item?.metadata?.name ?? "?",
+        server: spec?.server ?? "?",
+        path: spec?.path ?? "?",
+        capacity: spec?.capacity ?? "-",
+        accessModes: spec?.accessMode ? [spec.accessMode] : [],
+        mountOptions: (spec?.mountOptions ?? "").split(",").filter(Boolean),
+        reclaimPolicy: spec?.reclaimPolicy ?? "Retain",
+        storageClassName: CLASS_NAME,
+        phase: status?.phase ?? "Pending",
+        claim: claimName,
+        claimExists: Boolean(status?.pvcName),
+        readOnly: spec?.accessMode === "ReadOnlyMany",
+        created: item?.metadata?.creationTimestamp ?? "",
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const classPresent = (scList?.items ?? []).some(
-    (sc: any) => sc?.metadata?.name === CLASS_NAME
-  );
-  return { volumes, classPresent };
+  // The controller owns the StorageClass; the page no longer creates it.
+  return { volumes, classPresent: true };
 }
 
 function useNfs() {
@@ -216,102 +208,37 @@ type CreateRequest = {
 };
 
 /**
- * Create the pieces in dependency order: StorageClass (once per cluster) → PV →
- * optional PVC. A 409 on the class is success (someone already made it), and the
- * claim is reported as a warning rather than rolled back if the PV succeeded -
- * half of this is still useful, and saying so beats a silent partial state.
+ * Create one NFSExport object. The kubeos-nfs-controller on the control plane does
+ * the rest: it mounts the export, creates the StorageClass, the PV and the optional
+ * PVC, and writes the status the page shows. One API write, like Headlamp's Create.
  */
 async function createNfsVolume(
-  request: CreateRequest,
-  classPresent: boolean
+  request: CreateRequest
 ): Promise<{ warnings: string[] }> {
-  const warnings: string[] = [];
-  const options = request.mountOptions
-    .split(",")
-    .map((option) => option.trim())
-    .filter(Boolean);
-
-  if (!classPresent) {
-    const storageClass = {
-      apiVersion: "storage.k8s.io/v1",
-      kind: "StorageClass",
-      metadata: {
-        name: CLASS_NAME,
-        labels: { "kubeos.in/component": "nfs" },
-        // Deliberately NO is-default-class annotation: local-path must stay the
-        // default so a claim that names no class keeps getting node-local storage.
-      },
-      // No provisioner behind this class: the PVs are made by hand, here.
-      provisioner: "kubernetes.io/no-provisioner",
-      volumeBindingMode: "Immediate",
-      reclaimPolicy: request.reclaimPolicy,
-    };
-    try {
-      await ApiProxy.post(
-        "/apis/storage.k8s.io/v1/storageclasses",
-        storageClass
-      );
-    } catch (reason: any) {
-      if (
-        !/already exists|AlreadyExists/i.test(String(reason?.message ?? reason))
-      ) {
-        throw reason;
-      }
-    }
-  }
-
-  const persistentVolume = {
-    apiVersion: "v1",
-    kind: "PersistentVolume",
+  const exportObject: any = {
+    apiVersion: "storage.kubeos.io/v1alpha1",
+    kind: "NFSExport",
     metadata: {
       name: request.name,
       labels: { "kubeos.in/component": "nfs" },
-      annotations: { "kubeos.io/export": `${request.server}:${request.path}` },
     },
     spec: {
-      capacity: { storage: `${request.capacityGib}Gi` },
-      accessModes: [request.accessMode],
-      volumeMode: "Filesystem",
-      storageClassName: CLASS_NAME,
-      persistentVolumeReclaimPolicy: request.reclaimPolicy,
-      mountOptions: options,
-      nfs: {
-        server: request.server,
-        path: request.path,
-        readOnly: request.accessMode === "ReadOnlyMany",
-      },
+      server: request.server,
+      path: request.path,
+      capacity: `${request.capacityGib}Gi`,
+      accessMode: request.accessMode,
+      mountOptions: request.mountOptions,
+      reclaimPolicy: request.reclaimPolicy,
     },
   };
-  await ApiProxy.post("/api/v1/persistentvolumes", persistentVolume);
-
   if (request.createClaim) {
-    const claim = {
-      apiVersion: "v1",
-      kind: "PersistentVolumeClaim",
-      metadata: { name: request.claimName, namespace: request.claimNamespace },
-      spec: {
-        accessModes: [request.accessMode],
-        storageClassName: CLASS_NAME,
-        // Pin it: with several same-sized NFS PVs the binder could otherwise pick
-        // a different export than the one just created.
-        volumeName: request.name,
-        resources: { requests: { storage: `${request.capacityGib}Gi` } },
-      },
+    exportObject.spec.claim = {
+      name: request.claimName,
+      namespace: request.claimNamespace,
     };
-    try {
-      await ApiProxy.post(
-        `/api/v1/namespaces/${request.claimNamespace}/persistentvolumeclaims`,
-        claim
-      );
-    } catch (reason: any) {
-      warnings.push(
-        `the volume was created, but the claim ${request.claimNamespace}/${request.claimName} ` +
-          `was not: ${String(reason?.message ?? reason)}`
-      );
-    }
   }
-
-  return { warnings };
+  await ApiProxy.post(NFS_API, exportObject);
+  return { warnings: [] };
 }
 
 /* ---- detaching and removing --------------------------------------------- */
@@ -344,15 +271,18 @@ async function podsUsingClaim(
 }
 
 /**
- * Release the claim. The PV is left alone on purpose: with `Retain` the data on the
- * export is untouched either way, and keeping the PV means the volume can be claimed
- * again without re-entering the server and path.
+ * Release the claim: clear the export's spec.claim and delete the PVC. The controller
+ * stops recreating the claim, and the PV is left alone on purpose - with `Retain` the
+ * data on the export is untouched either way.
  */
-async function detachClaim(claim: string): Promise<void> {
-  const [namespace, name] = claim.split("/");
-  await ApiProxy.remove(
-    `/api/v1/namespaces/${namespace}/persistentvolumeclaims/${name}`
-  );
+async function detachClaim(volume: NfsVolume): Promise<void> {
+  await ApiProxy.patch(`${NFS_API}/${volume.name}`, { spec: { claim: null } });
+  if (volume.claim) {
+    const [namespace, name] = volume.claim.split("/");
+    await ApiProxy.remove(
+      `/api/v1/namespaces/${namespace}/persistentvolumeclaims/${name}`
+    );
+  }
 }
 
 /**
@@ -380,41 +310,19 @@ async function reclaimVolume(name: string): Promise<void> {
 }
 
 /**
- * Claim an Available volume, so Pods can use it again.
- *
- * The other half of Reclaim: a Released volume that has been reclaimed is Available, which
- * still means "nobody is using it". This creates the claim, pinned with `volumeName` so the
- * binder cannot pick a different export of the same size. The claim is named after the
- * volume - one volume, one claim - which is what a single-node appliance actually wants.
+ * Claim the export: set spec.claim and let the controller create the PVC, pinned to
+ * the PV it already made. One object write, no hand-made claim.
  */
 async function attachClaim(volume: NfsVolume): Promise<string> {
   const namespace = "default";
-  const claim = {
-    apiVersion: "v1",
-    kind: "PersistentVolumeClaim",
-    metadata: {
-      name: volume.name,
-      namespace,
-      labels: { "kubeos.in/component": "nfs" },
-    },
-    spec: {
-      accessModes: volume.accessModes.length ? volume.accessModes : ["ReadWriteMany"],
-      ...(volume.storageClassName
-        ? { storageClassName: volume.storageClassName }
-        : {}),
-      volumeName: volume.name,
-      resources: { requests: { storage: volume.capacity } },
-    },
-  };
-  await ApiProxy.post(
-    `/api/v1/namespaces/${namespace}/persistentvolumeclaims`,
-    claim
-  );
+  await ApiProxy.patch(`${NFS_API}/${volume.name}`, {
+    spec: { claim: { name: volume.name, namespace } },
+  });
   return `${namespace}/${volume.name}`;
 }
 
 async function removeVolume(name: string): Promise<void> {
-  await ApiProxy.remove(`/api/v1/persistentvolumes/${name}`);
+  await ApiProxy.remove(`${NFS_API}/${name}`);
 }
 
 /* ---- presentation -------------------------------------------------------- */
@@ -529,7 +437,7 @@ function StatusLine({
   loading: boolean;
   reload: () => void;
 }) {
-  const bound = volumes.filter((volume) => volume.phase === "Bound").length;
+  const bound = volumes.filter((volume) => volume.claimExists).length;
   return (
     <Box
       sx={{
@@ -646,8 +554,7 @@ function AddNfsDialog({
           createClaim,
           claimNamespace,
           claimName: effectiveClaimName.trim(),
-        },
-        classPresent
+        }
       );
       onCreated(warnings);
     } catch (reason: any) {
@@ -1266,7 +1173,7 @@ function VolumeActionDialog({
     setError(null);
     try {
       if (isDetach && claim) {
-        await detachClaim(claim);
+        await detachClaim(volume);
         onDone(
           `Claim ${claim} released. Volume ${volume.name} and its data are untouched.`
         );
@@ -1552,7 +1459,7 @@ function NfsPage() {
               >
                 Files
               </Button>
-              {volume.phase === "Available" && !volume.claim && (
+              {volume.phase !== "Error" && !volume.claim && (
                 <Button
                   size="small"
                   onClick={() => {
@@ -1635,15 +1542,13 @@ function NfsPage() {
         the claim, and neither does local-path. Watch the export on the server.
       </Note>
       <Note>
-        What the status means: <strong>Available</strong> is a volume nobody
-        has claimed; <strong>Bound</strong> is one a claim is using;{" "}
-        <strong>Released</strong> means the claim was deleted while the volume
-        kept the <code>Retain</code> policy, so Kubernetes still remembers a
-        claim that no longer exists and will not give the volume to another one.
-        That is why <strong>Detach</strong> is greyed out on a Released volume -
-        there is nothing left to detach. Use <strong>Reclaim</strong> to make it{" "}
-        <strong>Available</strong> again (the files on the export are never
-        touched), or <strong>Remove</strong> to delete the volume object itself.
+        What the status means: <strong>Pending</strong> is an export the
+        controller has not reconciled yet; <strong>Mounted</strong> means the
+        export is mounted on the control plane and its PV/PVC exist;{" "}
+        <strong>Error</strong> means the controller could not mount it or create
+        the PV/PVC, and the message says why. The controller re-checks every few
+        seconds, so a reboot or an NFS server restart repairs itself. The files
+        on the export are never touched by any button here.
       </Note>
       {!classPresent && (
         <Note>

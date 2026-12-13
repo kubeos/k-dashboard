@@ -25,11 +25,15 @@ import "./helm";
 // The "NFS" page: attaches an existing NFS export as a PersistentVolume. It
 // registers itself INSIDE Headlamp's Storage section (sidebar parent 'storage'),
 // because that is where a user looks for storage.
-import "./nfs";
+// The NFS page is now built into the frontend (pilot for the fork); the plugin no
+// longer registers it. Restore this import if the fork is abandoned.
+// import "./nfs";
 // Restart / Power off / Shell buttons in the top bar. Imported for its side
 // effect: it calls registerAppBarAction. They act on the NODE, so they belong in
 // the header rather than on a resource page.
-import "./nodeactions";
+// The node actions (Restart / Power off / Shell) are now built into the frontend's top
+// bar (pilot for the fork); the plugin no longer registers them.
+// import "./nodeactions";
 // The node health card on the Node page: systemd, disks and versions, read from the host.
 import "./nodehealth";
 // The etcd snapshots page: take/list/download backups through the node's own console.
