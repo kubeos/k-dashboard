@@ -42,7 +42,7 @@ CACHE=$OUT/.cache
 HEADLAMP_VERSION=${HEADLAMP_VERSION:-v0.46.0}
 IMAGE_REPO=${IMAGE_REPO:-headlamp-k8s/headlamp}
 BINARY_LAYER=${BINARY_LAYER:-sha256:f745ef7900f22b212a50bd446fb6a1a180457b1ddc1b80116e1e223295eb4a16}
-FRONTEND_LAYER=${FRONTEND_LAYER:-sha256:103033326ffd8d7fb9298ae1f16ee875769bf0e15fa4cd45764f3dd4e7f5659c}
+FRONTEND_LAYER=${FRONTEND_LAYER:-sha256:14db72e2d07f34e62512cf30c39a40328cad0fd7c1a56fe9d7d3fdfc39abdd94}
 PLUGIN_DIST=$REPO/kubeos/dist
 VENDOR_DIR=$REPO/vendor/headlamp/$HEADLAMP_VERSION
 
@@ -170,7 +170,7 @@ fi
 log "assembling $NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/share/frontend" "$STAGE/share/plugins/kubeos" \
-    "$STAGE/systemd" "$STAGE/console" "$STAGE/nfs"
+    "$STAGE/systemd" "$STAGE/console" "$STAGE/nfs" "$STAGE/lvm"
 
 TMP=$CACHE/extract
 rm -rf "$TMP"; mkdir -p "$TMP"
@@ -210,6 +210,8 @@ cp "$HERE/console.py" "$STAGE/console/console.py"
 chmod 0644 "$STAGE/console/console.py"
 # The NFS controller: NFSExport objects -> mount + PV/PVC + status (no Pod).
 cp -a "$HERE/../nfs/." "$STAGE/nfs/"
+# The LVM controller: LVMVolumeGroup / LVMThinPool objects -> pvcreate/vgcreate/lvcreate.
+cp -a "$HERE/../lvm/." "$STAGE/lvm/"
 cp "$HERE/README.md" "$STAGE/"
 chmod 0755 "$STAGE/install.sh" "$STAGE/uninstall.sh"
 # We redistribute upstream's binary, so upstream's licence and notice travel with it.

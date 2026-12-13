@@ -1,0 +1,22 @@
+[Unit]
+Description=KubeOS LVM controller (LVMVolumeGroup / LVMThinPool -> LVM)
+Documentation=https://github.com/skmdab/kubeos-dashboard
+# Every node runs this: LVM is per-machine, and each controller only handles objects
+# whose spec.nodeName is its own hostname. It needs a kubeconfig - admin.conf on a
+# control plane, the dashboard's identity on a worker.
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=|/etc/kubernetes/admin.conf
+ConditionPathExists=|/etc/kubeos-dashboard/kubeconfig
+
+[Service]
+Type=simple
+# ROOT ON PURPOSE: pvcreate/vgcreate/lvcreate need it. The controller only ever runs
+# those three commands with validated arguments; it never deletes a volume group.
+ExecStart=/usr/bin/python3 /usr/lib/kubeos-lvm/controller.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

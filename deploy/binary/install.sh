@@ -78,6 +78,12 @@ NFS_SERVICE=kubeos-nfs-controller
 NFS_DIR=/usr/lib/kubeos-nfs
 NFS_UNIT=/etc/systemd/system/$NFS_SERVICE.service
 
+# The LVM controller (LVMVolumeGroup / LVMThinPool -> pvcreate/vgcreate/lvcreate).
+# Runs on EVERY node: LVM is per-machine, each controller handles its own nodeName.
+LVM_SERVICE=kubeos-lvm-controller
+LVM_DIR=/usr/lib/kubeos-lvm
+LVM_UNIT=/etc/systemd/system/$LVM_SERVICE.service
+
 # The login gateway (user decision 2026-11-12: "fix dashboard login with root password
 # instead of token like proxmox dashboard"). Headlamp has no local login of its own, so a
 # small stdlib service owns the public port and asks for a local account before proxying to
@@ -497,6 +503,29 @@ if [ -s "$SRC/nfs/controller.py" ] && [ -s "$SRC/nfs/crd.yaml" ]; then
     if [ "$DO_START" -eq 1 ]; then
         systemctl restart "$NFS_SERVICE"
         log "started $NFS_SERVICE"
+    fi
+fi
+
+# ---- LVM controller: LVMVolumeGroup / LVMThinPool -> LVM -------------------
+# Every node runs this; each controller only handles objects whose spec.nodeName is
+# its own hostname. The CRDs are cluster-scoped, so one apply covers the cluster.
+if [ -s "$SRC/lvm/controller.py" ] && [ -s "$SRC/lvm/crd.yaml" ]; then
+    install -d -m 0755 "$LVM_DIR"
+    install -m 0755 "$SRC/lvm/controller.py" "$LVM_DIR/controller.py"
+    install -m 0644 "$SRC/lvm/kubeos-lvm-controller.service" "$LVM_UNIT"
+    if command -v kubectl >/dev/null 2>&1; then
+        kubectl --kubeconfig "$CONF_DIR/kubeconfig" apply -f "$SRC/lvm/crd.yaml" >/dev/null 2>&1 &&
+            log "applied the LVM CRDs" ||
+            log "WARNING: could not apply the LVM CRDs"
+    else
+        log "WARNING: kubectl not found, so the LVM CRDs were not applied"
+    fi
+    systemctl daemon-reload
+    systemctl enable "$LVM_SERVICE" >/dev/null 2>&1
+    log "enabled $LVM_SERVICE"
+    if [ "$DO_START" -eq 1 ]; then
+        systemctl restart "$LVM_SERVICE"
+        log "started $LVM_SERVICE"
     fi
 fi
 

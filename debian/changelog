@@ -1,3 +1,12 @@
+kubeos-dashboard (0.1.0-31) trixie; urgency=medium
+
+  * Disks: LVMVolumeGroup / LVMThinPool CRDs and the per-node kubeos-lvm-controller;
+    the LVM and LVM-Thin pages are built into the frontend (the plugin no longer
+    registers them). The CLI kubeos-disks-create creates the same objects.
+  * The release ships the fork frontend (NFS, Disks and the node actions built in).
+
+ -- KubeOS <mail@kubeos.in>  Sun, 14 Dec 2026 03:10:00 +0530
+
 kubeos-dashboard (0.1.0-30) trixie; urgency=medium
 
   * Branding: Headlamp's three-dot loading splash is now a KubeOS lime ring
