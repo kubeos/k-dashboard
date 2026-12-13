@@ -141,6 +141,85 @@ function brandDocument() {
 }
 
 /**
+ * Headlamp's About dialog and the user-menu entry that opens it still say
+ * "Headlamp": the product name is a build-time constant inside the vendored
+ * frontend (REACT_APP_HEADLAMP_PRODUCT_NAME), so a plugin can only rewrite the
+ * rendered DOM. The Legal tab keeps upstream's licence text untouched; the
+ * About title becomes KubeOS and one attribution line is added, which is what
+ * Apache-2.0 asks for and what the branding rule wants.
+ *
+ * WHY A MUTATION OBSERVER: the dialog is mounted on demand and the menu is
+ * rendered per open, so there is no element to patch once at startup.
+ */
+const ABOUT_ATTRIBUTION = "Based on Headlamp 0.46.0 (Apache-2.0)";
+
+function brandAboutDialog() {
+  const fixMenu = () => {
+    document.querySelectorAll<HTMLElement>('[role="menuitem"]').forEach((item) => {
+      const nodes: Text[] = [];
+      const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        nodes.push(node as Text);
+      }
+      // The entry is "Headlamp" + a separate "0.46.0" node, so match the word
+      // alone and drop the version beside it: the menu then reads "About KubeOS".
+      if (!nodes.some((node) => (node.textContent ?? "").trim() === "Headlamp")) {
+        return;
+      }
+      nodes.forEach((node) => {
+        const text = (node.textContent ?? "").trim();
+        if (text === "Headlamp") {
+          node.textContent = "About KubeOS";
+        } else if (/^\d+\.\d+/.test(text)) {
+          node.textContent = "";
+        }
+      });
+    });
+  };
+
+  const fixDialog = () => {
+    const dialog = document.querySelector<HTMLElement>(
+      '.MuiDialog-root[aria-label="Version information"]'
+    );
+    if (!dialog) {
+      return;
+    }
+    const title = dialog.querySelector("h1");
+    if (title && title.textContent === "Headlamp") {
+      title.textContent = "KubeOS";
+    }
+    const content = dialog.querySelector<HTMLElement>(".MuiDialogContent-root");
+    if (content && !content.querySelector("[data-kubeos-attribution]")) {
+      const line = document.createElement("div");
+      line.setAttribute("data-kubeos-attribution", "");
+      line.style.cssText = "margin-top:12px;font-size:0.75rem;opacity:0.7";
+      line.textContent = ABOUT_ATTRIBUTION;
+      content.appendChild(line);
+    }
+  };
+
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) {
+      return;
+    }
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      fixMenu();
+      fixDialog();
+    });
+  };
+
+  new MutationObserver(schedule).observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
+  fixMenu();
+  fixDialog();
+}
+
+/**
  * Headlamp keeps the user's theme choice in localStorage under this key and has
  * no API for "this theme is the product default": registerAppTheme() only makes
  * the theme *available*, so a fresh browser lands on Light.
@@ -251,7 +330,11 @@ registerAppLogo(KubeOSLogo);
 registerAppTheme(kubeosTheme);
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", brandDocument);
+  document.addEventListener("DOMContentLoaded", () => {
+    brandDocument();
+    brandAboutDialog();
+  });
 } else {
   brandDocument();
+  brandAboutDialog();
 }

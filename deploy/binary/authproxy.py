@@ -285,10 +285,20 @@ class TokenBucket:
             return True
 
 
+# The tab icon for the pages the gateway serves itself (login, busy). The dashboard's own
+# favicon sits behind the login gate, so an unauthenticated /favicon.ico answers 401 and the
+# tab shows a blank icon; a 1 KB data URI keeps the branding on the first page a user sees.
+FAVICON_LINK = (
+    '<link rel="icon" type="image/png" href="data:image/png;base64,'
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACyklEQVR4nG2Ta0jTYRTGf+9/l1zqMnNaOovKMtAPRlbQ1QV2A4sMKTDoRlRQlEVJoi0JulBUWlSkXSkQI+pbauKqfagkUaxBRWRmaZZtTpfu4v5vX7TW6vlyOIfnHM55Dg+EIa8ajZQo4XUpUfKq0YTXf8MqUUIbSx9jufwR26U2nlofsSB0kDWEJ8IHldRgSU7jqDGO+e7v2KVKcEw8WR4n9g+tlBxfyZNQvkAiyh6i71GYlzSD3YYoVgf8PO9wYC3Npn54mxXm6RzW6Mkc7Of+1w9ccPp4cX4FfqREFNzGcrWT/gaJPN1MWei6Uv65+2wrFY8lsvILvfurWCQlQiuAU2lktDs45veSEpvAloovpH9q5YgQ2AFK68k2p1OiVZjS4qB8wIXHPIM0AXYBUNFJfVQUC64XMm1RPgmmiRQbDCztdVIugwRi49nX5+JubzfvxiaSNX4ilm8dPNgxmTwtgDpEjymaUTl7Ob47lQ3AmpPPOOj30ilB/nRxYuwE5iamstbjxN7Xi6bfhQ1AO/wKXc9PfIZo1m6/xKmM5RTEJZL/o4tHQiE4KhLLkJeHH5uYGRFDjj6CzMZKbkmJEABXu6jxejAEA7hNScweGCRO0TBgHIdxtIA3r7lpr8Kqi0Jkb+RNv5OignTO2CRaZVhtnc6Ar7WBw5FGxne95cCgmzohUHvc+EyTyF24nmszl7At4KO9fCt3SmqZa4GgAhDw4lKDmCp30fK8jtzixZzT6olUVRSdHp3fy2tHLTvHmVmnqniK7tESE88mBFIBePWEXR2vOGS1ohxbxn0pERJUqaJqDQh3N3XJGaQmJzJVH0HCYB9ljjoO/tYgFC8lukxB4MpnbAlJZClA+3sudr6j2ZzCrDN7KHxfQ1+408SIQUbi6Sb23fhO241vtJ1oZHOob6w2tP/z0T+Yt4roOcsxjuTVEo2Ufzf+AishJPFO+OHaAAAAAElFTkSuQmCC"
+    '">'
+)
+
 LOGIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KubeOS - sign in</title>
+__FAVICON__
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
@@ -329,6 +339,7 @@ BUSY_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="15">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KubeOS - this node is busy</title>
+__FAVICON__
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
@@ -1320,7 +1331,7 @@ class Gateway(BaseHTTPRequestHandler):
             self._send(503, b'{"error":"the dashboard on this node is restarting"}\n',
                        content_type="application/json; charset=utf-8")
             return
-        page = BUSY_PAGE.replace("__REASON__", reason).encode()
+        page = BUSY_PAGE.replace("__REASON__", reason).replace("__FAVICON__", FAVICON_LINK).encode()
         self._send(503, page)
 
     def _login_page(self, error: str = "", user: str = "root") -> bytes:
@@ -1340,7 +1351,8 @@ class Gateway(BaseHTTPRequestHandler):
         return (LOGIN_PAGE.replace("__HOST__", html.escape(self.hostname, quote=True))
                 .replace("__USER__", html.escape(user, quote=True))
                 .replace("__ERROR__", html.escape(error))
-                .replace("__CERT__", cert)).encode()
+                .replace("__CERT__", cert)
+                .replace("__FAVICON__", FAVICON_LINK)).encode()
 
     def _standalone_page(self) -> bytes:
         return STANDALONE_PAGE.replace("__HOST__", self.hostname).encode()
@@ -1707,6 +1719,14 @@ class Gateway(BaseHTTPRequestHandler):
             self._busy(str(reason))
             return
 
+        # The plugin bundle is the one proxied asset worth caching. Headlamp's loader has no
+        # retry: if /plugins/kubeos/main.js fails once (a dashboard restart, a half-written
+        # file during an upgrade) the page falls back to Headlamp's own logo and wordmark and
+        # shows "Failed to load plugins". stale-while-revalidate keeps the last good bundle
+        # usable while the browser revalidates in the background, so an update still lands on
+        # the next load and a restart no longer strips the branding.
+        is_plugin = self.path == "/plugins" or self.path.startswith("/plugins/")
+
         # Every HTML page from Headlamp gets the watchdog. Buffered on purpose: the body is the
         # SPA's index (a few KB), and a Content-Length that is off by the injected script's length
         # would truncate the page instead of fixing it.
@@ -1752,7 +1772,11 @@ class Gateway(BaseHTTPRequestHandler):
             if lower == "content-length":
                 forwarded_length = value
                 continue
+            if lower == "cache-control" and is_plugin:
+                continue
             self.send_header(key, value)
+        if is_plugin:
+            self.send_header("Cache-Control", "max-age=60, stale-while-revalidate=86400")
         if forwarded_length is not None:
             self.send_header("Content-Length", forwarded_length)
         elif self.command != "HEAD":

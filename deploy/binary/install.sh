@@ -143,6 +143,7 @@ done
 [ -n "$KUBECONFIG_SRC" ] || die "--kubeconfig is required (try --help)"
 [ -f "$KUBECONFIG_SRC" ] || die "no such file: $KUBECONFIG_SRC"
 [ -x "$SRC/bin/headlamp-server" ] || die "incomplete release: $SRC/bin/headlamp-server is missing"
+[ -x "$SRC/bin/kubeos-dashboard-server" ] || die "incomplete release: $SRC/bin/kubeos-dashboard-server is missing"
 [ -s "$SRC/share/frontend/index.html" ] || die "incomplete release: $SRC/share/frontend/index.html is missing"
 [ -s "$SRC/share/plugins/kubeos/main.js" ] || die "incomplete release: the KubeOS plugin bundle is missing"
 
@@ -157,7 +158,10 @@ fi
 install -d -m 0755 "$BIN_DIR" "$SHARE_DIR" "$CONF_DIR"
 install -d -m 0750 -o "$RUN_USER" -g "$RUN_USER" "$STATE_DIR"
 
-install -m 0755 "$SRC/bin/headlamp-server" "$BIN_DIR/headlamp-server"
+install -m 0755 "$SRC/bin/headlamp-server" "$BIN_DIR/headlamp-server.real"
+# The wrapper answers `--version` with the product name and execs the real binary for
+# everything else; the unit's ExecStart points at kubeos-dashboard-server.
+install -m 0755 "$SRC/bin/kubeos-dashboard-server" "$BIN_DIR/kubeos-dashboard-server"
 rm -rf "$SHARE_DIR/frontend" "$SHARE_DIR/plugins"
 install -d -m 0755 "$SHARE_DIR/frontend" "$SHARE_DIR/plugins"
 cp -a "$SRC/share/frontend/." "$SHARE_DIR/frontend/"

@@ -10,3 +10,11 @@ unmodified. Written by `deploy/binary/build-binary.sh --vendor`; do not edit.
 
 Upstream is Apache-2.0: see `LICENSE` and `NOTICE` in the repository root.
 The digests above are re-verified on every build, so a modified file cannot ship.
+
+**Branding overlay (2026-12-13).** The tarballs stay byte-identical, but the release is not
+upstream's UI unchanged: `deploy/binary/brand-frontend.py` rewrites the *extracted* frontend
+after the digest check — Headlamp's three-dot loading splash becomes a KubeOS lime ring, and
+its favicon set / `manifest.json` / description meta become KubeOS's (`deploy/branding/`).
+This is deliberate: the browser fetches the splash and the tab icon before the plugin runs,
+so a runtime override cannot reach them. The overlay asserts its upstream anchors, so a
+Headlamp upgrade fails the build instead of silently shipping Headlamp branding.

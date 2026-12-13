@@ -154,7 +154,14 @@ if [ "$MODE" = vendor ]; then
         printf '| `headlamp-server.tgz` | `headlamp/headlamp-server` (static Go binary) | `%s` |\n' "$BINARY_LAYER"
         printf '| `frontend.tgz` | `headlamp/frontend/` (built UI) | `%s` |\n\n' "$FRONTEND_LAYER"
         printf 'Upstream is Apache-2.0: see `LICENSE` and `NOTICE` in the repository root.\n'
-        printf 'The digests above are re-verified on every build, so a modified file cannot ship.\n'
+        printf 'The digests above are re-verified on every build, so a modified file cannot ship.\n\n'
+        printf '**Branding overlay (2026-12-13).** The tarballs stay byte-identical, but the release is not\n'
+        printf 'upstream'"'"'s UI unchanged: `deploy/binary/brand-frontend.py` rewrites the *extracted* frontend\n'
+        printf 'after the digest check - Headlamp'"'"'s three-dot loading splash becomes a KubeOS lime ring, and\n'
+        printf 'its favicon set / `manifest.json` / description meta become KubeOS'"'"'s (`deploy/branding/`).\n'
+        printf 'This is deliberate: the browser fetches the splash and the tab icon before the plugin runs,\n'
+        printf 'so a runtime override cannot reach them. The overlay asserts its upstream anchors, so a\n'
+        printf 'Headlamp upgrade fails the build instead of silently shipping Headlamp branding.\n'
     } > "$VENDOR_DIR/README.md"
     log "vendored both layers into $VENDOR_DIR (commit this directory)"
 fi
@@ -174,7 +181,17 @@ tar -xzf "$CACHE/frontend.tgz" -C "$TMP"
 
 cp "$TMP/headlamp/headlamp-server" "$STAGE/bin/headlamp-server"
 chmod 0755 "$STAGE/bin/headlamp-server"
+# The --version wrapper: the vendored binary prints "Headlamp", and that string cannot be
+# patched safely (it is also Go type names such as HeadlampConfig). install.sh puts this in
+# front of the real binary as kubeos-dashboard-server, and the real one becomes
+# headlamp-server.real; the process name in the journal is then KubeOS's too.
+cp "$HERE/kubeos-dashboard-server.sh" "$STAGE/bin/kubeos-dashboard-server"
+chmod 0755 "$STAGE/bin/kubeos-dashboard-server"
 cp -a "$TMP/headlamp/frontend/." "$STAGE/share/frontend/"
+# Branding overlay: Headlamp's three-dot splash and its favicon set are fetched BEFORE the
+# KubeOS plugin runs, so the plugin's runtime override cannot win. They are replaced here,
+# on the extracted frontend, and nowhere else (deploy/branding/, brand-frontend.py).
+python3 "$HERE/brand-frontend.py" "$STAGE/share/frontend" || die "the branding overlay failed"
 cp "$PLUGIN_DIST/main.js" "$PLUGIN_DIST/package.json" "$STAGE/share/plugins/kubeos/"
 
 cp "$HERE/install.sh" "$HERE/uninstall.sh" "$STAGE/"
