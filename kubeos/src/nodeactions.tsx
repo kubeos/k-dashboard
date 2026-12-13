@@ -301,7 +301,8 @@ function NodeConsole({
     // console internally. A browser cannot set headers on a WebSocket, so the token travels
     // in the query string, which the gateway passes through and never logs.
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    const url = `${scheme}://${window.location.host}/console-api/ws?token=${encodeURIComponent(token)}`;
+    const stored = sessionStorage.getItem("kubeos.shell.session") || "";
+    const url = `${scheme}://${window.location.host}/console-api/ws?token=${encodeURIComponent(token)}${stored ? `&session=${encodeURIComponent(stored)}` : ""}`;
     socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
 
@@ -332,6 +333,18 @@ function NodeConsole({
     };
     socket.onmessage = (event: MessageEvent) => {
       if (typeof event.data === "string") {
+        // The console announces the session id first; keep it so a refresh re-attaches.
+        if (event.data.startsWith("{")) {
+          try {
+            const message = JSON.parse(event.data);
+            if (message?.t === "session" && message.id) {
+              sessionStorage.setItem("kubeos.shell.session", String(message.id));
+              return;
+            }
+          } catch {
+            // not JSON; fall through to the terminal
+          }
+        }
         term?.write(event.data);
       } else {
         term?.write(new Uint8Array(event.data as ArrayBuffer));
@@ -530,6 +543,15 @@ function NodeActions() {
     // clicks and any node-shell Pod orphaned by a session that was closed with its ✕
     // (see sweepStaleActionPods and sweepLeftoverShellPod).
     runHousekeeping();
+  }, []);
+
+  // A refresh closed the socket; the console keeps the PTY for a few seconds. Re-open the
+  // shell automatically so the user lands back in the same session, with its output.
+  React.useEffect(() => {
+    if (sessionStorage.getItem("kubeos.shell.session")) {
+      openShell();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const openShell = async () => {

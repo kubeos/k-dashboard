@@ -55,6 +55,7 @@ import json
 import os
 import pty
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -161,6 +162,60 @@ def send_frame(sock: socket.socket, opcode: int, payload: bytes = b"") -> None:
 
 # ---- one terminal ---------------------------------------------------------
 
+# A page refresh closes the WebSocket; the PTY must survive it so the user comes back to
+# the same shell with the same output. The shell is kept in SHELLS for SHELL_GRACE seconds
+# after the socket closes; a reaper kills it if nobody re-attaches. Output produced while
+# detached stays in the PTY's buffer (the kernel holds it), so the re-attach sees it.
+SHELL_GRACE = 10.0
+MAX_SCROLLBACK = 256 * 1024
+SHELLS: dict = {}
+SHELLS_LOCK = threading.Lock()
+
+
+class Shell:
+    """A detached PTY waiting for its browser to come back."""
+
+    def __init__(self, shell: str, pid: int, fd: int, session_id: str,
+                 scrollback: bytearray | None = None) -> None:
+        self.shell = shell
+        self.pid = pid
+        self.fd = fd
+        self.session_id = session_id
+        self.detached_at = time.monotonic()
+        # Everything the shell printed while attached, so a re-attach can repaint the
+        # terminal. The PTY buffer only holds UNREAD output, and an idle shell has none -
+        # without this the refreshed terminal is blank with a cursor (user, 2026-12-13).
+        self.scrollback = scrollback if scrollback is not None else bytearray()
+
+    def kill(self) -> None:
+        if self.fd >= 0:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = -1
+        if self.pid > 0:
+            try:
+                os.kill(self.pid, signal.SIGHUP)
+                os.kill(self.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.pid = -1
+
+
+def shell_reaper() -> None:
+    """Kill shells nobody re-attached to within SHELL_GRACE seconds."""
+    while True:
+        time.sleep(0.5)
+        now = time.monotonic()
+        with SHELLS_LOCK:
+            expired = [sid for sid, sh in SHELLS.items()
+                       if now - sh.detached_at > SHELL_GRACE]
+            for sid in expired:
+                sh = SHELLS.pop(sid)
+                sh.kill()
+                log(f"shell {sid[:8]} expired (no re-attach)")
+
 
 class Session:
     """A PTY running a login shell, glued to one WebSocket.
@@ -172,12 +227,16 @@ class Session:
     buffer because a recv can return half a frame.
     """
 
-    def __init__(self, sock: socket.socket, shell: str) -> None:
+    def __init__(self, sock: socket.socket, shell: str, pid: int = -1, fd: int = -1,
+                 session_id: str = "", scrollback: bytearray | None = None) -> None:
         self.sock = sock
         self.shell = shell
         self.buffer = bytearray()
-        self.pid = -1
-        self.fd = -1
+        self.pid = pid
+        self.fd = fd
+        self.session_id = session_id
+        self.shell_exited = False
+        self.scrollback = scrollback if scrollback is not None else bytearray()
 
     def spawn(self, env_extra: dict[str, str]) -> None:
         pid, fd = pty.fork()
@@ -269,8 +328,17 @@ class Session:
                 return False
         return True
 
-    def run(self, env_extra: dict[str, str]) -> None:
-        self.spawn(env_extra)
+    def run(self, env_extra: dict[str, str], announce: bool = False) -> None:
+        if self.pid < 0:
+            self.spawn(env_extra)
+        elif self.scrollback:
+            # Re-attach: repaint what the shell printed before the refresh, so the user
+            # lands on the same screen (prompt, commands, output) instead of a blank one.
+            self.send(OP_BIN, bytes(self.scrollback))
+        if announce and self.session_id:
+            # The browser stores this id and sends it back after a refresh.
+            self.send(OP_TEXT, json.dumps({"t": "session", "id": self.session_id},
+                                       separators=(",", ":")).encode())
         try:
             while True:
                 readable, _, _ = select.select([self.sock, self.fd], [], [], 1.0)
@@ -278,9 +346,14 @@ class Session:
                     try:
                         data = os.read(self.fd, 65536)
                     except OSError:
+                        self.shell_exited = True
                         break  # EIO: the shell is gone
                     if not data:
+                        self.shell_exited = True
                         break
+                    self.scrollback.extend(data)
+                    if len(self.scrollback) > MAX_SCROLLBACK:
+                        del self.scrollback[: len(self.scrollback) - MAX_SCROLLBACK]
                     if not self.send(OP_BIN, data):
                         break
                 if self.sock in readable:
@@ -294,12 +367,25 @@ class Session:
         except (ConnectionError, OSError):
             pass
         finally:
-            self.kill()
+            # A closed socket is a refresh or a closed tab: keep the PTY for SHELL_GRACE
+            # so a refresh re-attaches. A dead shell, or one with no session id, is killed.
+            if self.shell_exited or not self.session_id:
+                self.kill()
+            else:
+                self.detach()
             self.send(OP_CLOSE, struct.pack("!H", 1000))
             try:
                 self.sock.close()
             except OSError:
                 pass
+
+    def detach(self) -> None:
+        """Keep the PTY alive for a re-attach instead of killing it."""
+        with SHELLS_LOCK:
+            SHELLS[self.session_id] = Shell(self.shell, self.pid, self.fd, self.session_id,
+                                            scrollback=self.scrollback)
+        self.pid = -1
+        self.fd = -1
 
     def kill(self) -> None:
         if self.fd >= 0:
@@ -1864,8 +1950,22 @@ class Handler(BaseHTTPRequestHandler):
         for name in ("KUBECONFIG",):
             if os.environ.get(name):
                 env_extra[name] = os.environ[name]
-        log(f"{self.client_address[0]} opened a shell")
-        Session(self.connection, self.shell).run(env_extra)
+        # A refresh sends the session id it stored; re-attach to that PTY instead of
+        # starting a new shell. The id is random and the token is still required, so a
+        # guessed id alone opens nothing.
+        wanted = (query.get("session") or [""])[0]
+        existing = None
+        if wanted:
+            with SHELLS_LOCK:
+                existing = SHELLS.pop(wanted, None)
+        if existing is not None:
+            log(f"{self.client_address[0]} re-attached to shell {wanted[:8]}")
+            Session(self.connection, self.shell, pid=existing.pid, fd=existing.fd,
+                    session_id=wanted, scrollback=existing.scrollback).run(env_extra)
+        else:
+            new_id = secrets.token_hex(16)
+            log(f"{self.client_address[0]} opened a shell")
+            Session(self.connection, self.shell, session_id=new_id).run(env_extra, announce=True)
         log(f"{self.client_address[0]} closed a shell")
 
 
@@ -1885,6 +1985,7 @@ def main() -> int:
     Handler.token = read_token(args.token_file)
     Handler.shell = args.shell
     Handler.systemctl = args.systemctl
+    threading.Thread(target=shell_reaper, daemon=True).start()
     httpd = QuietServer((args.listen, args.port), Handler)
     httpd.daemon_threads = True
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

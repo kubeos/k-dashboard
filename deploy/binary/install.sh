@@ -72,6 +72,12 @@ CONSOLE_SECRET=kubeos-console-token
 CONSOLE_PORT=30444
 DO_CONSOLE=1
 
+# The NFS controller (NFSExport -> mount + PV/PVC + status). Control-plane only: it
+# mounts the export the dashboard browses and creates the cluster-wide PV/PVC.
+NFS_SERVICE=kubeos-nfs-controller
+NFS_DIR=/usr/lib/kubeos-nfs
+NFS_UNIT=/etc/systemd/system/$NFS_SERVICE.service
+
 # The login gateway (user decision 2026-11-12: "fix dashboard login with root password
 # instead of token like proxmox dashboard"). Headlamp has no local login of its own, so a
 # small stdlib service owns the public port and asks for a local account before proxying to
@@ -466,6 +472,31 @@ if [ "$DO_CONSOLE" -eq 1 ]; then
         else
             log "WARNING: the host console did not answer - check: journalctl -u $CONSOLE_SERVICE -n 40 --no-pager"
         fi
+    fi
+fi
+
+# ---- NFS controller: NFSExport objects -> mount + PV/PVC + status ----------
+# The dashboard's NFS page creates NFSExport objects; this controller is the only thing
+# that mounts the export and creates the PV/PVC, so the page, the CLI and the mount share
+# one source of truth. Control-plane only: it needs /etc/kubernetes/admin.conf, and the
+# mount it manages is the one the dashboard browses.
+if [ -s "$SRC/nfs/controller.py" ] && [ -s "$SRC/nfs/crd.yaml" ]; then
+    install -d -m 0755 "$NFS_DIR"
+    install -m 0755 "$SRC/nfs/controller.py" "$NFS_DIR/controller.py"
+    install -m 0644 "$SRC/nfs/kubeos-nfs-controller.service" "$NFS_UNIT"
+    if command -v kubectl >/dev/null 2>&1; then
+        kubectl --kubeconfig "$CONF_DIR/kubeconfig" apply -f "$SRC/nfs/crd.yaml" >/dev/null 2>&1 &&
+            log "applied the NFSExport CRD" ||
+            log "WARNING: could not apply the NFSExport CRD"
+    else
+        log "WARNING: kubectl not found, so the NFSExport CRD was not applied"
+    fi
+    systemctl daemon-reload
+    systemctl enable "$NFS_SERVICE" >/dev/null 2>&1
+    log "enabled $NFS_SERVICE"
+    if [ "$DO_START" -eq 1 ]; then
+        systemctl restart "$NFS_SERVICE"
+        log "started $NFS_SERVICE"
     fi
 fi
 
