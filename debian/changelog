@@ -1,3 +1,17 @@
+kubeos-dashboard (0.1.0-30) trixie; urgency=medium
+
+  * Branding: Headlamp's three-dot loading splash is now a KubeOS lime ring
+    (centred, 6px), the tab icon is the KubeOS cube including the precompressed
+    .br twins, the login/busy/console pages carry the KubeOS icon, and the About
+    dialog / user menu read KubeOS with the Apache-2.0 attribution line.
+  * The gateway caches /plugins/* with stale-while-revalidate, so a dashboard
+    restart no longer leaves the page on Headlamp's default logo and
+    "Failed to load plugins".
+  * The unit is "KubeOS dashboard" and kubeos-dashboard-server answers
+    --version with the product name (the vendored binary is headlamp-server.real).
+
+ -- KubeOS <mail@kubeos.in>  Sat, 13 Dec 2026 18:10:00 +0530
+
 kubeos-dashboard (0.1.0-29) trixie; urgency=medium
 
   * Roll back to the 0.1.0-26 tree. The 0.1.0-27 audit changes did not work as
