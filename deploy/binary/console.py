@@ -1780,6 +1780,8 @@ class Handler(BaseHTTPRequestHandler):
             # here is what lets the dashboard's Shell button connect to :30444 afterwards.
             body = (
                 "<!doctype html><meta charset=utf-8><title>KubeOS host console</title>"
+                "<link rel='icon' type='image/png' href='data:image/png;base64,"
+                "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACyklEQVR4nG2Ta0jTYRTGf+9/l1zqMnNaOovKMtAPRlbQ1QV2A4sMKTDoRlRQlEVJoi0JulBUWlSkXSkQI+pbauKqfagkUaxBRWRmaZZtTpfu4v5vX7TW6vlyOIfnHM55Dg+EIa8ajZQo4XUpUfKq0YTXf8MqUUIbSx9jufwR26U2nlofsSB0kDWEJ8IHldRgSU7jqDGO+e7v2KVKcEw8WR4n9g+tlBxfyZNQvkAiyh6i71GYlzSD3YYoVgf8PO9wYC3Npn54mxXm6RzW6Mkc7Of+1w9ccPp4cX4FfqREFNzGcrWT/gaJPN1MWei6Uv65+2wrFY8lsvILvfurWCQlQiuAU2lktDs45veSEpvAloovpH9q5YgQ2AFK68k2p1OiVZjS4qB8wIXHPIM0AXYBUNFJfVQUC64XMm1RPgmmiRQbDCztdVIugwRi49nX5+JubzfvxiaSNX4ilm8dPNgxmTwtgDpEjymaUTl7Ob47lQ3AmpPPOOj30ilB/nRxYuwE5iamstbjxN7Xi6bfhQ1AO/wKXc9PfIZo1m6/xKmM5RTEJZL/o4tHQiE4KhLLkJeHH5uYGRFDjj6CzMZKbkmJEABXu6jxejAEA7hNScweGCRO0TBgHIdxtIA3r7lpr8Kqi0Jkb+RNv5OignTO2CRaZVhtnc6Ar7WBw5FGxne95cCgmzohUHvc+EyTyF24nmszl7At4KO9fCt3SmqZa4GgAhDw4lKDmCp30fK8jtzixZzT6olUVRSdHp3fy2tHLTvHmVmnqniK7tESE88mBFIBePWEXR2vOGS1ohxbxn0pERJUqaJqDQh3N3XJGaQmJzJVH0HCYB9ljjoO/tYgFC8lukxB4MpnbAlJZClA+3sudr6j2ZzCrDN7KHxfQ1+408SIQUbi6Sb23fhO241vtJ1oZHOob6w2tP/z0T+Yt4roOcsxjuTVEo2Ufzf+AishJPFO+OHaAAAAAElFTkSuQmCC'>"
                 "<body style='background:#0b0b0b;color:#c8f04a;font:14px/1.6 monospace;"
                 "padding:2rem'><h1 style='font-size:1.1rem'>KubeOS host console</h1>"
                 "<p>This port gives the dashboard's <b>Shell</b> button a shell on the node."
