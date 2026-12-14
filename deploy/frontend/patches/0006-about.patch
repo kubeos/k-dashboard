@@ -1,0 +1,116 @@
+diff --git a/app/app-build-manifest.json b/app/app-build-manifest.json
+index fa00908..f93181f 100644
+--- a/app/app-build-manifest.json
++++ b/app/app-build-manifest.json
+@@ -1,5 +1,6 @@
+ {
+   "$schema": "./app-build-manifest.schema.json",
++  "product": { "productName": "KubeOS", "version": "0.2.0" },
+   "proxy-urls": ["https://artifacthub.io/*"],
+   "plugins": [
+     {
+diff --git a/frontend/src/components/App/TopBar.tsx b/frontend/src/components/App/TopBar.tsx
+index 37c5a65..19ddef3 100644
+--- a/frontend/src/components/App/TopBar.tsx
++++ b/frontend/src/components/App/TopBar.tsx
+@@ -33,7 +33,7 @@ import React, { memo, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { useDispatch } from 'react-redux';
+ import { useHistory } from 'react-router-dom';
+-import { getDisplayVersion, getProductName } from '../../helpers/getProductInfo';
++import { getProductName } from '../../helpers/getProductInfo';
+ import { logout } from '../../lib/auth';
+ import { useCluster, useClustersConf, useSelectedClusters } from '../../lib/k8s';
+ import { ClusterUserInfo, getClusterUserInfo } from '../../lib/k8s/api/v1/clusterApi';
+@@ -49,6 +49,7 @@ import {
+ import { useTypedSelector } from '../../redux/hooks';
+ import { uiSlice } from '../../redux/uiSlice';
+ import { navigateToClusterSettings, SettingsButton } from '../App/Settings';
++import NodeActions from '../kubeos/NodeActions';
+ import { ClusterTitle, useClusterTitleVisible } from '../cluster/Chooser';
+ import ErrorBoundary from '../common/ErrorBoundary';
+ import { GlobalSearch } from '../globalSearch/GlobalSearch';
+@@ -427,7 +428,7 @@ export const PureTopBar = memo(
+             <Icon icon="mdi:information-outline" />
+           </ListItemIcon>
+           <ListItemText>
+-            {getProductName()} {getDisplayVersion()}
++            About {getProductName()}
+           </ListItemText>
+         </MenuItem>
+       </Menu>
+@@ -609,6 +610,7 @@ export const PureTopBar = memo(
+                 <AppBarActions
+                   appBarActions={processAppBarActions(allAppBarActions, appBarActionsProcessors)}
+                 />
++                <NodeActions />
+               </>
+             )}
+           </Toolbar>
+diff --git a/frontend/src/components/App/VersionDialog.tsx b/frontend/src/components/App/VersionDialog.tsx
+index 2251cda..18b194a 100644
+--- a/frontend/src/components/App/VersionDialog.tsx
++++ b/frontend/src/components/App/VersionDialog.tsx
+@@ -15,6 +15,7 @@
+  */
+ 
+ import DialogContent from '@mui/material/DialogContent';
++import Typography from '@mui/material/Typography';
+ import { useTranslation } from 'react-i18next';
+ import { useDispatch } from 'react-redux';
+ import { getProductName, getProductVersion, getVersion } from '../../helpers/getProductInfo';
+@@ -61,29 +62,37 @@ export default function VersionDialog(props: VersionDialogProps) {
+   const productName = getProductName();
+   const productVersionName =
+     productName && productName !== 'Headlamp' ? productName : defaultProductName;
++  // KubeOS: when the product declares its own version, that is the only version row - the
++  // Headlamp version is not a KubeOS version and showing it under a KubeOS title reads as if
++  // the product were 0.46.0. The attribution line below still names Headlamp and its version,
++  // which is what Apache-2.0 asks for.
+   const rows = [
+-    ...(showProductVersion
+-      ? [
+-          {
+-            name: t('translation|{{ productName }} Version', {
+-              productName: productVersionName,
+-            }),
+-            value: productVersion,
+-          },
+-        ]
+-      : []),
+-    {
+-      name: showProductVersion
+-        ? t('translation|{{ productName }} Version', { productName: 'Headlamp' })
+-        : t('translation|Version'),
+-      value: VERSION,
+-    },
++    showProductVersion
++      ? {
++          name: t('translation|{{ productName }} Version', {
++            productName: productVersionName,
++          }),
++          value: productVersion,
++        }
++      : {
++          name: t('translation|Version'),
++          value: VERSION,
++        },
+     {
+       name: t('Git Commit'),
+       value: GIT_VERSION,
+     },
+   ];
+-  const versionInformation = <NameValueTable rows={rows} />;
++  // KubeOS: Apache-2.0 asks for attribution, and the dialog is the one place a user looks for
++  // "what is this built on". The version comes from the build, so a Headlamp bump updates it.
++  const versionInformation = (
++    <>
++      <NameValueTable rows={rows} />
++      <Typography variant="body2" sx={{ mt: 2, fontSize: '0.75rem', opacity: 0.7 }}>
++        Based on Headlamp {VERSION} (Apache-2.0)
++      </Typography>
++    </>
++  );
+   const hasLegalDocuments = Boolean(window.desktopApi?.getLegalDocuments);
+ 
+   return (

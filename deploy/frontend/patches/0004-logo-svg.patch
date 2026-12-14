@@ -1,0 +1,17 @@
+diff --git a/frontend/src/components/App/AppLogo.tsx b/frontend/src/components/App/AppLogo.tsx
+index 73fe5b7..5660323 100644
+--- a/frontend/src/components/App/AppLogo.tsx
++++ b/frontend/src/components/App/AppLogo.tsx
+@@ -47,8 +47,11 @@ export type AppLogoType =
+ export default function OriginalAppLogo(props: AppLogoProps) {
+   const { logoType, themeName } = props;
+ 
++  // KubeOS: the top bar renders <AppLogo /> with no logoType, and the product look is the
++  // mark + wordmark lockup there (the plugin used to supply it). Only the collapsed sidebar
++  // asks for 'small', which stays the mark alone.
+   const Component =
+-    logoType === 'large'
++    logoType !== 'small'
+       ? themeName === 'dark'
+         ? LogoWithTextLight
+         : LogoWithTextDark
