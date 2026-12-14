@@ -1,0 +1,11 @@
+diff --git a/app/app-build-manifest.json b/app/app-build-manifest.json
+index fa00908..9ac1ff1 100644
+--- a/app/app-build-manifest.json
++++ b/app/app-build-manifest.json
+@@ -1,5 +1,6 @@
+ {
+   "$schema": "./app-build-manifest.schema.json",
++  "product": { "productName": "KubeOS" },
+   "proxy-urls": ["https://artifacthub.io/*"],
+   "plugins": [
+     {

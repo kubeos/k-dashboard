@@ -1,0 +1,310 @@
+diff --git a/frontend/src/components/App/Settings/Settings.tsx b/frontend/src/components/App/Settings/Settings.tsx
+index 529841b..0e25e4c 100644
+--- a/frontend/src/components/App/Settings/Settings.tsx
++++ b/frontend/src/components/App/Settings/Settings.tsx
+@@ -32,12 +32,10 @@ import ActionButton from '../../common/ActionButton';
+ import NameValueTable from '../../common/NameValueTable';
+ import SectionBox from '../../common/SectionBox';
+ import TimezoneSelect from '../../common/TimezoneSelect';
+-import { setTheme, useAppThemes } from '../themeSlice';
+ import DrawerModeSettings from './DrawerModeSettings';
+ import { useSettings } from './hook';
+ import NumRowsInput from './NumRowsInput';
+ import { ShortcutsList } from './ShortcutsSettings';
+-import { ThemePreview } from './ThemePreview';
+ 
+ export default function Settings() {
+   const { t } = useTranslation(['translation']);
+@@ -57,8 +55,6 @@ export default function Settings() {
+   const [trayIcon, setTrayIcon] = useState<boolean>(true);
+   const dispatch = useDispatch();
+   const themeName = useTypedSelector(state => state.theme.name);
+-  const appThemes = useAppThemes();
+-  const forceTheme = useTypedSelector(state => state.config.forceTheme);
+   const dispatchHeadlampEvent = useEventCallback(HeadlampEventType.SETTINGS_VIEW);
+ 
+   useEffect(() => {
+@@ -239,107 +235,6 @@ export default function Settings() {
+           },
+         ]}
+       />
+-      <Box
+-        sx={{
+-          mt: '2',
+-          borderTop: '1px solid',
+-          borderTopColor: 'divider',
+-          pt: '2',
+-        }}
+-      >
+-        <Box
+-          sx={{
+-            display: 'flex',
+-            alignItems: 'baseline',
+-            px: 1.5,
+-            py: 1,
+-          }}
+-        >
+-          <Typography
+-            variant="body1"
+-            sx={{
+-              textAlign: 'left',
+-              color: theme.palette.text.secondary,
+-              fontSize: '1rem',
+-              [theme.breakpoints.down('sm')]: {
+-                fontSize: '1.5rem',
+-                color: theme.palette.text.primary,
+-              },
+-            }}
+-          >
+-            {t('translation|Theme')}
+-          </Typography>
+-        </Box>
+-        <Box
+-          sx={{
+-            width: '100%',
+-            margin: 'auto',
+-            pb: 5,
+-          }}
+-        >
+-          {forceTheme && (
+-            <Typography
+-              variant="body2"
+-              sx={{
+-                textAlign: 'center',
+-                color: theme.palette.text.secondary,
+-                fontStyle: 'italic',
+-                mb: 2,
+-              }}
+-            >
+-              {t('translation|Theme has been forced by your administrator')}
+-            </Typography>
+-          )}
+-          <Box
+-            sx={{
+-              display: 'grid',
+-              gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+-              gap: 2,
+-              justifyContent: 'center',
+-              [theme.breakpoints.down('sm')]: {
+-                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+-                gap: 2,
+-              },
+-              opacity: forceTheme ? 0.5 : 1,
+-              pointerEvents: forceTheme ? 'none' : 'auto',
+-            }}
+-          >
+-            {appThemes.map(it => (
+-              <Box
+-                key={it.name}
+-                role="button"
+-                tabIndex={forceTheme ? -1 : 0}
+-                onKeyDown={e => {
+-                  if (forceTheme) {
+-                    return;
+-                  }
+-                  if (e.key === 'Enter' || e.key === ' ') {
+-                    dispatch(setTheme(it.name));
+-                  }
+-                }}
+-                sx={{
+-                  cursor: forceTheme ? 'not-allowed' : 'pointer',
+-                  border: themeName === it.name ? '2px solid' : '1px solid',
+-                  borderColor: themeName === it.name ? 'primary' : 'divider',
+-                  borderRadius: 2,
+-                  p: 1,
+-                  display: 'flex',
+-                  flexDirection: 'column',
+-                  alignItems: 'center',
+-                  transition: '0.2 ease',
+-                  '&:hover': {
+-                    backgroundColor: forceTheme ? 'transparent' : 'divider',
+-                  },
+-                }}
+-                onClick={() => !forceTheme && dispatch(setTheme(it.name))}
+-              >
+-                <ThemePreview theme={it} size={110} />
+-                <Box sx={{ mt: 1 }}>{it.name}</Box>
+-              </Box>
+-            ))}
+-          </Box>
+-        </Box>
+-      </Box>
+       <Box sx={{ mt: 4 }}>
+         <SectionBox
+           title={t('translation|Keyboard Shortcuts')}
+diff --git a/frontend/src/components/App/defaultAppThemes.ts b/frontend/src/components/App/defaultAppThemes.ts
+index 265ac74..b9c789b 100644
+--- a/frontend/src/components/App/defaultAppThemes.ts
++++ b/frontend/src/components/App/defaultAppThemes.ts
+@@ -15,6 +15,7 @@
+  */
+ 
+ import { AppTheme } from '../../lib/AppTheme';
++import { BRAND } from '../kubeos/brand';
+ 
+ export const headlampClassicLightTheme: AppTheme = {
+   name: 'Headlamp Classic',
+@@ -157,12 +158,41 @@ export const monochromeLightTheme: AppTheme = {
+   buttonTextTransform: 'none',
+ };
+ 
+-const defaultAppThemes = [
+-  lightTheme,
+-  darkTheme,
+-  headlampClassicLightTheme,
+-  lightsOutTheme,
+-  monochromeLightTheme,
+-];
++/**
++ * KubeOS: the only theme this product ships. Ported from the plugin's theme.ts when the
++ * theme moved into the fork; the palette is the platform's (components/kubeos/brand.ts).
++ */
++export const kubeosTheme: AppTheme = {
++  name: 'KubeOS',
++  base: 'dark',
++  primary: BRAND.lime.primary,
++  secondary: BRAND.glow,
++  text: {
++    primary: BRAND.text.body,
++  },
++  link: {
++    color: BRAND.lime.light,
++  },
++  background: {
++    default: BRAND.bg.base,
++    surface: BRAND.bg.panel,
++    muted: BRAND.bg.muted,
++  },
++  sidebar: {
++    background: BRAND.bg.panel,
++    color: BRAND.text.body,
++    selectedBackground: BRAND.lime.primary,
++    selectedColor: BRAND.lime.primary,
++    actionBackground: BRAND.bg.panel,
++  },
++  navbar: {
++    background: BRAND.bg.panel,
++    color: BRAND.text.body,
++  },
++  radius: BRAND.radius,
++  buttonTextTransform: 'none',
++};
++
++const defaultAppThemes = [kubeosTheme];
+ 
+ export default defaultAppThemes;
+diff --git a/frontend/src/components/globalSearch/GlobalSearchContent.tsx b/frontend/src/components/globalSearch/GlobalSearchContent.tsx
+index ba0b8d7..1458b0c 100644
+--- a/frontend/src/components/globalSearch/GlobalSearchContent.tsx
++++ b/frontend/src/components/globalSearch/GlobalSearchContent.tsx
+@@ -59,8 +59,6 @@ import { useTypedSelector } from '../../redux/hooks';
+ import { setShortcutsDialogOpen } from '../../redux/shortcutsSlice';
+ import { Activity } from '../activity/Activity';
+ import { ADVANCED_SEARCH_QUERY_KEY } from '../advancedSearch/AdvancedSearch';
+-import { ThemePreview } from '../App/Settings/ThemePreview';
+-import { setTheme, useAppThemes } from '../App/themeSlice';
+ import { LightTooltip } from '../common/Tooltip';
+ import { KubeObjectDetails } from '../resourceMap/details/KubeNodeDetails';
+ import { KubeIcon } from '../resourceMap/kubeIcon/KubeIcon';
+@@ -335,19 +333,6 @@ export function GlobalSearchContent(props: GlobalSearchContentProps) {
+     [location.pathname, history, selectedClusters]
+   );
+ 
+-  // Themes
+-  const appThemes = useAppThemes();
+-  const themeActions = useMemo(() => {
+-    return appThemes.map(theme => ({
+-      id: 'switch-theme-' + theme.name,
+-      subLabel: 'Theme',
+-      icon: <ThemePreview theme={theme} size={32} />,
+-      label: theme.name,
+-      onClick: () => dispatch(setTheme(theme.name)),
+-    }));
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [appThemes]);
+-
+   const [, setAdvancedSearchQueryKey] = useLocalStorageState(ADVANCED_SEARCH_QUERY_KEY, '');
+ 
+   // Advanced Search
+@@ -386,7 +371,6 @@ export function GlobalSearchContent(props: GlobalSearchContentProps) {
+     () =>
+       [
+         configureShortcutsAction,
+-        ...themeActions,
+         ...clusterItems,
+         ...routes,
+         ...namespaceOptions,
+@@ -395,7 +379,6 @@ export function GlobalSearchContent(props: GlobalSearchContentProps) {
+       ].filter(Boolean) as SearchResult[],
+     [
+       configureShortcutsAction,
+-      themeActions,
+       clusterItems,
+       routes,
+       namespaceOptions,
+diff --git a/frontend/src/lib/themes.ts b/frontend/src/lib/themes.ts
+index 029caa7..f6c9b41 100644
+--- a/frontend/src/lib/themes.ts
++++ b/frontend/src/lib/themes.ts
+@@ -17,7 +17,7 @@
+ import { green, grey, orange, pink, red } from '@mui/material/colors';
+ import { createTheme, getContrastRatio, useTheme } from '@mui/material/styles';
+ import React from 'react';
+-import { darkTheme, lightTheme } from '../components/App/defaultAppThemes';
++import { kubeosTheme } from '../components/App/defaultAppThemes';
+ import type { AppTheme } from './AppTheme';
+ 
+ export interface HeadlampChartStyles {
+@@ -528,7 +528,7 @@ export function createMuiTheme(currentTheme: AppTheme) {
+         MuiLink: {
+           styleOverrides: {
+             root: {
+-              color: '#6CB6F2',
++              color: currentTheme.link?.color ?? '#6CB6F2',
+             },
+           },
+           defaultProps: {
+@@ -629,39 +629,10 @@ export function getThemeName(backendConfig?: {
+   defaultDarkTheme?: string;
+   forceTheme?: string;
+ }): string {
+-  // If force theme is set, it overrides everything
+-  if (backendConfig?.forceTheme) {
+-    return backendConfig.forceTheme;
+-  }
+-
+-  const themePreference = localStorage.headlampThemePreference;
+-
+-  // User-selected theme preference takes precedence
+-  if (themePreference) {
+-    return themePreference;
+-  }
+-
+-  // Detect OS preference
+-  if (typeof window.matchMedia !== 'function') {
+-    return backendConfig?.defaultLightTheme || lightTheme.name;
+-  }
+-
+-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+-  const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+-
+-  // Apply backend default theme based on OS preference
+-  if (prefersLight && backendConfig?.defaultLightTheme) {
+-    return backendConfig.defaultLightTheme;
+-  } else if (prefersDark && backendConfig?.defaultDarkTheme) {
+-    return backendConfig.defaultDarkTheme;
+-  }
+-
+-  // Fallback to OS preference
+-  if (prefersDark) {
+-    return darkTheme.name;
+-  }
+-
+-  return lightTheme.name;
++  // KubeOS ships exactly one theme and it is not a preference: the product always looks like
++  // KubeOS. The parameter stays so the call sites and the backend config keep type-checking.
++  void backendConfig;
++  return kubeosTheme.name;
+ }
+ 
+ export function setTheme(themeName: string) {

@@ -1,0 +1,99 @@
+diff --git a/frontend/src/components/common/Chart.tsx b/frontend/src/components/common/Chart.tsx
+index b290076..3e48646 100644
+--- a/frontend/src/components/common/Chart.tsx
++++ b/frontend/src/components/common/Chart.tsx
+@@ -267,6 +267,7 @@ export function PercentageCircle(props: PercentageCircleProps) {
+             <Label
+               value={label || ''}
+               position="center"
++              fill={theme.palette?.chartStyles?.labelColor}
+               style={{
+                 fontSize: `${chartSize * 0.15}px`,
+                 fill: theme.palette?.chartStyles?.labelColor,
+diff --git a/frontend/src/lib/themes.ts b/frontend/src/lib/themes.ts
+index 029caa7..042ded5 100644
+--- a/frontend/src/lib/themes.ts
++++ b/frontend/src/lib/themes.ts
+@@ -17,7 +17,7 @@
+ import { green, grey, orange, pink, red } from '@mui/material/colors';
+ import { createTheme, getContrastRatio, useTheme } from '@mui/material/styles';
+ import React from 'react';
+-import { darkTheme, lightTheme } from '../components/App/defaultAppThemes';
++import { kubeosTheme } from '../components/App/defaultAppThemes';
+ import type { AppTheme } from './AppTheme';
+ 
+ export interface HeadlampChartStyles {
+@@ -439,13 +439,16 @@ export function createMuiTheme(currentTheme: AppTheme) {
+           background: '#424242',
+         },
+         chartStyles: {
+-          defaultFillColor: 'rgba(20, 20, 20, 0.1)',
+-          fillColor: '#929191',
+-          labelColor: '#fff',
++          // KubeOS: the whole gauge comes from the theme - the measured slice is the accent,
++          // the track is the muted surface and the centre label is the body text colour.
++          defaultFillColor: currentTheme.background?.muted ?? 'rgba(20, 20, 20, 0.1)',
++          fillColor: currentTheme.primary ?? '#929191',
++          labelColor: currentTheme.text?.primary ?? '#fff',
+         },
+         success: {
+           light: green['800'],
+-          main: green['50'],
++          // KubeOS: the 'healthy' slice is the theme accent, not MUI's pale mint.
++          main: currentTheme.primary ?? green['50'],
+           ...green,
+         },
+         warning: {
+@@ -528,7 +531,7 @@ export function createMuiTheme(currentTheme: AppTheme) {
+         MuiLink: {
+           styleOverrides: {
+             root: {
+-              color: '#6CB6F2',
++              color: currentTheme.link?.color ?? '#6CB6F2',
+             },
+           },
+           defaultProps: {
+@@ -629,39 +632,10 @@ export function getThemeName(backendConfig?: {
+   defaultDarkTheme?: string;
+   forceTheme?: string;
+ }): string {
+-  // If force theme is set, it overrides everything
+-  if (backendConfig?.forceTheme) {
+-    return backendConfig.forceTheme;
+-  }
+-
+-  const themePreference = localStorage.headlampThemePreference;
+-
+-  // User-selected theme preference takes precedence
+-  if (themePreference) {
+-    return themePreference;
+-  }
+-
+-  // Detect OS preference
+-  if (typeof window.matchMedia !== 'function') {
+-    return backendConfig?.defaultLightTheme || lightTheme.name;
+-  }
+-
+-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+-  const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+-
+-  // Apply backend default theme based on OS preference
+-  if (prefersLight && backendConfig?.defaultLightTheme) {
+-    return backendConfig.defaultLightTheme;
+-  } else if (prefersDark && backendConfig?.defaultDarkTheme) {
+-    return backendConfig.defaultDarkTheme;
+-  }
+-
+-  // Fallback to OS preference
+-  if (prefersDark) {
+-    return darkTheme.name;
+-  }
+-
+-  return lightTheme.name;
++  // KubeOS ships exactly one theme and it is not a preference: the product always looks like
++  // KubeOS. The parameter stays so the call sites and the backend config keep type-checking.
++  void backendConfig;
++  return kubeosTheme.name;
+ }
+ 
+ export function setTheme(themeName: string) {

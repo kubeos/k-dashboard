@@ -168,6 +168,44 @@ def main() -> int:
         '<meta name="theme-color" content="#050B05" />',
         "theme-color meta",
     )
+
+    # 2b. Cache-bust the icon URLs. Chrome keeps favicons in its own cache keyed by URL, and a
+    #     hard reload does NOT clear it - so a browser that saw Headlamp's icon before this
+    #     overlay existed keeps showing it in the tab even though the files on disk are KubeOS
+    #     now. A new query string makes each icon a different resource, so every browser
+    #     re-fetches it exactly once. The old `logo192.png` apple-touch-icon pointed at a file
+    #     the build does not ship (it answered with the SPA HTML); it now points at the real
+    #     KubeOS touch icon.
+    for old, new in (
+        (
+            '<link rel="icon" href="./favicon.ico" />',
+            '<link rel="icon" href="./favicon.ico?v=2" />',
+        ),
+        (
+            '<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />',
+            '<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=2" />',
+        ),
+        (
+            '<link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />',
+            '<link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=2" />',
+        ),
+        (
+            '<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />',
+            '<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2" />',
+        ),
+        (
+            '<link rel="apple-touch-icon" href="logo192.png" />',
+            '<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2" />',
+        ),
+        # rsbuild injects a SECOND favicon link right before the scripts, without the "./"
+        # prefix. It was the one the browser could still answer from its cached Headlamp
+        # icon, so it has to be cache-busted too.
+        (
+            '<link rel="icon" href="favicon.ico">',
+            '<link rel="icon" href="favicon.ico?v=2">',
+        ),
+    ):
+        html = replace_once(html, old, new, "icon link")
     index.write_text(html, encoding="utf-8")
 
     # 3. The icon files themselves, so the very first fetch is KubeOS.

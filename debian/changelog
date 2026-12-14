@@ -1,3 +1,22 @@
+kubeos-dashboard (0.1.0-32) trixie; urgency=medium
+
+  * Branding is now built into the frontend fork instead of loaded from the
+    plugin: the product name (document title and About title), the logo (SVG
+    mark + wordmark lockup), the theme (KubeOS is the only theme, forced, with
+    the theme picker removed) and the About dialog (Apache-2.0 attribution,
+    "KubeOS Version 0.2.0" and no Headlamp version row).
+  * The Overview gauges use the theme: the measured slice is the accent, the
+    track the muted surface and the centre label the body text, instead of
+    #929191 / MUI green[50] / rgba(20,20,20,0.1) / recharts' #808080.
+  * The favicon URLs are cache-busted (?v=2), including the second favicon.ico
+    link the build injects, so a browser that cached Headlamp's icon re-fetches
+    once; the broken logo192.png touch icon points at the real file.
+  * The plugin no longer does any runtime branding (title rewrite, favicon swap,
+    chart CSS); it carries only the KubeOS pages and the node-health card, and
+    its bundle drops from 137,905 to 54,373 bytes.
+
+ -- KubeOS <mail@kubeos.in>  Mon, 14 Dec 2026 13:45:00 +0530
+
 kubeos-dashboard (0.1.0-31) trixie; urgency=medium
 
   * Disks: LVMVolumeGroup / LVMThinPool CRDs and the per-node kubeos-lvm-controller;
