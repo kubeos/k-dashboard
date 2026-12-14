@@ -40,6 +40,7 @@ The build needs Node >= 22.12 and network for `npm ci` (the builder has both).
 | `0005-theme.patch` | the KubeOS theme is the only theme: `defaultAppThemes.ts` exports `kubeosTheme` and ships `[kubeosTheme]`, `lib/themes.ts` `getThemeName()` always returns it (no localStorage preference, no OS preference) and `createMuiTheme` takes the link colour from the theme instead of the hardcoded `#6CB6F2`, and the theme picker is gone from Settings and from the global search |
 | `0006-about.patch` | `app/app-build-manifest.json` declares `product.version` 0.2.0; `VersionDialog.tsx` shows only the product version row (`KubeOS Version 0.2.0`, no Headlamp version row) plus the Apache-2.0 attribution line ("Based on Headlamp <version> (Apache-2.0)", version from the build); `TopBar.tsx` labels the user-menu entry "About KubeOS" instead of "KubeOS 0.46.0" |
 | `0007-chart-colour.patch` | the Overview gauges come from the theme: `lib/themes.ts` `createMuiTheme` takes the measured slice (`chartStyles.fillColor` and `success.main`) from the theme accent instead of `#929191` / MUI `green[50]`, the track (`defaultFillColor`) from the muted surface instead of `rgba(20,20,20,0.1)`, and the centre label (`labelColor`) from the body text instead of `#fff`; `Chart.tsx` passes that label colour as an attribute too, because recharts otherwise paints the label with its own `#808080` |
+| `0008-remove-node-shell-and-appearance.patch` | removes Headlamp features that do not belong in KubeOS: **Node Shell** (the Settings → Cluster section, the Node-page action and `NodeShellTerminal`, which created a privileged Pod with the host root mounted — the product rule is that no dashboard button creates a Pod; the top-bar Shell goes through `kubeos-console.service` instead) and **Appearance** (accent colour + cluster icon, with `IconPicker`/`ColorPicker`); the cluster icon now defaults to `mdi:database` |
 
 **The logo resources are generated, not patched.** `make-logo-svg.py` writes
 `icon-{dark,light}.svg` and `logo-{dark,light}.svg` from `kubeos/src/assets/{mark,wordmark}.png`.
@@ -64,6 +65,8 @@ already had: mark 30 px tall, 10 px gap, wordmark 15 px tall, centred in the 32 
 - ✅ theme built-in and forced: one theme (KubeOS), no picker, link colour from the theme;
   verified on `.5` (body `#050B05`, selected row `#A3F000`, link `#DBFF7A`, no stored preference)
 - ✅ About built-in: attribution line + "About KubeOS" menu entry, plugin DOM rewrite removed
+- ✅ Node Shell and Appearance removed from Cluster Settings (Node Shell created a privileged Pod,
+  which the product rule forbids; Appearance is meaningless with one theme and one logo)
 - ✅ favicon and chart colour built-in: the overlay cache-busts the icon URLs (`?v=2`) so a browser
   with Headlamp's icon cached re-fetches once, the broken `logo192.png` touch icon points at the
   real file, and the plugin's runtime branding block is gone (it now carries only the pages)

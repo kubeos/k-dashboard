@@ -1,3 +1,20 @@
+kubeos-dashboard (0.1.0-33) trixie; urgency=medium
+
+  * Cluster Settings cleanup: Node Shell and Appearance are gone. Node Shell
+    created a privileged Pod (hostPID/hostIPC/hostNetwork, host root mounted,
+    busybox:latest) which the product rule forbids - the top-bar Shell goes
+    through kubeos-console.service - and the image cannot pull on an offline
+    node. Appearance (accent colour, cluster icon) is meaningless with one
+    theme and one logo. Pod Debug Settings is unchanged.
+  * The cluster mark is the server icon (mdi:server) in the sidebar, the
+    cluster chooser and the recent-clusters list.
+  * The kubeconfig context name ("main") is no longer shown: the sidebar
+    subtitle and the Cluster Settings selector appear only when more than one
+    cluster exists. The internal name is unchanged, so URLs and stored
+    settings keep working.
+
+ -- KubeOS <mail@kubeos.in>  Mon, 14 Dec 2026 14:40:00 +0530
+
 kubeos-dashboard (0.1.0-32) trixie; urgency=medium
 
   * Branding is now built into the frontend fork instead of loaded from the

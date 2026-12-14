@@ -5,7 +5,7 @@ Source: `ghcr.io/headlamp-k8s/headlamp:v0.46.0` (linux/amd64 manifest), two laye
 | file | contents | digest |
 |---|---|---|
 | `headlamp-server.tgz` | `headlamp/headlamp-server` (static Go binary), **upstream, unmodified** | `sha256:f745ef7900f22b212a50bd446fb6a1a180457b1ddc1b80116e1e223295eb4a16` |
-| `frontend.tgz` | `headlamp/frontend/` (built UI), **built from the KubeOS fork** | `sha256:273187182f20fc1ffe9afd8a8bfb2f142055ca2395273d1db6d42af2f113dcb0` |
+| `frontend.tgz` | `headlamp/frontend/` (built UI), **built from the KubeOS fork** | `sha256:890da93cf3a06e6fa43c592a51b11b0838793bffa65adefe29527767fc389cad` |
 
 Upstream is Apache-2.0: see `LICENSE` and `NOTICE` in the repository root.
 The digests above are re-verified on every build, so a swapped file cannot ship.
