@@ -12,8 +12,9 @@
 // longer registers them.
 // import "./disks";
 // The "Add node" page: join further machines to this cluster from the dashboard.
-// Imported for its side effect -- it registers its own route and sidebar entry.
-import "./addnode";
+// It is now built into the frontend (fork), so a hard refresh on it no longer races the
+// plugin load; the plugin no longer registers it.
+// import "./addnode";
 // The "Helm" section: the releases on this node and the operations on them (install,
 // upgrade, rollback, uninstall). It runs helm on the host through kubeos-console.service,
 // so no button creates a Pod.

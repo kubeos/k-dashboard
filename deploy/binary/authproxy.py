@@ -365,43 +365,24 @@ Service: <code>systemctl status kubeos-dashboard</code> on this node.</p>
 """
 
 
-JOINING_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
+JOINING_PAGE = """
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KubeOS - joining a cluster</title>
+<title>KubeOS</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          background:#0b0b0b; color:#e8e8e8; font:14px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  .card { width:min(92vw,540px); background:#111312; border:1px solid rgba(196,255,46,.25);
+  .card { width:min(92vw,560px); background:#111312; border:1px solid rgba(196,255,46,.25);
           border-radius:10px; padding:26px; text-align:center; }
   .brand { display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:18px; }
   .brand b { color:#c4ff2e; letter-spacing:.14em; font-size:15px; }
   .brand span { color:#6f7a6a; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
-  /* the spinner: the whole point of this page is that something is visibly happening,
-     because the node's own cluster is being thrown away underneath the browser. */
-  .spinner { width:46px; height:46px; margin:6px auto 18px; border-radius:50%;
-             border:4px solid rgba(196,255,46,.18); border-top-color:#c4ff2e;
-             animation:spin 900ms linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  h1 { font-size:16px; margin:0 0 10px; }
-  p { margin:8px 0; color:#c9cfc6; }
-  .step { margin-top:14px; padding:10px 12px; border-radius:8px; background:#0d0f0d;
-          border:1px solid #23271f; color:#9aa596; font:12px/1.5 ui-monospace,monospace;
-          text-align:left; word-break:break-word; }
-  .note { margin-top:16px; color:#8b968a; font-size:12px; border-top:1px solid #1d211c; padding-top:12px; }
+  h1 { font-size:16px; margin:0; color:#c4ff2e; }
 </style></head>
 <body><div class="card">
   <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
-  <div class="spinner"></div>
-  <h1>Joining this machine to a cluster</h1>
-  <p>Its own one-node cluster is being discarded and it is joining the control plane whose token you
-     pasted. <strong>This dashboard disappears while that happens and comes back by itself</strong>
-     when the node is Ready - usually under a minute.</p>
-  <div class="step">__STEP__</div>
-  <p class="note">This page refreshes every 5 seconds. It is not an error: nothing is broken, and
-     you do not need to do anything. If it stays here for more than a few minutes, check
-     <code>systemctl status kubeos-node-join</code> on this node.</p>
+  <h1>Check the control plane dashboard. Refresh this page when this node shows up as a worker.</h1>
 </div></body></html>
 """
 
@@ -411,291 +392,46 @@ JOINING_PAGE = """<!doctype html>
 # standalone.. didn't show bar at all"*). No meta refresh on purpose: for a few seconds the gateway
 # itself is down, and a refresh landing there would leave the BROWSER'S error page on screen. The
 # script below reloads only once "/" is something else again.
-REBUILDING_PAGE = """<!doctype html>
+REBUILDING_PAGE = """
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KubeOS - rebuilding this node</title>
+<title>KubeOS</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          background:#0b0b0b; color:#e8e8e8; font:14px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  .card { width:min(92vw,540px); background:#111312; border:1px solid rgba(196,255,46,.25);
+  .card { width:min(92vw,560px); background:#111312; border:1px solid rgba(196,255,46,.25);
           border-radius:10px; padding:26px; text-align:center; }
   .brand { display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:18px; }
   .brand b { color:#c4ff2e; letter-spacing:.14em; font-size:15px; }
   .brand span { color:#6f7a6a; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
-  .spinner { width:46px; height:46px; margin:6px auto 18px; border-radius:50%;
-             border:4px solid rgba(196,255,46,.18); border-top-color:#c4ff2e;
-             animation:spin 900ms linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  h1 { font-size:16px; margin:0 0 10px; }
-  p { margin:8px 0; color:#c9cfc6; }
-  .note { margin-top:16px; color:#8b968a; font-size:12px; border-top:1px solid #1d211c; padding-top:12px; }
+  h1 { font-size:16px; margin:0; color:#c4ff2e; }
 </style></head>
 <body><div class="card">
   <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
-  <div class="spinner"></div>
-  <h1>Rebuilding this machine as a standalone KubeOS node</h1>
-  <p>The cluster this machine belonged to does not know it any more, so it is building its own
-     one-node cluster again. <strong>Nothing is broken and there is nothing to do.</strong></p>
-  <p class="note">This page returns to the dashboard by itself when that has finished - usually
-     under a minute. Do not close this tab.</p>
-</div>
-<script>
-(function () {
-  var MARKERS = ['not part of a cluster', 'Rebuilding this machine as a standalone'];
-  window.setInterval(function () {
-    fetch('/', { cache: 'no-store' })
-      .then(function (answer) { return answer.text(); })
-      .then(function (text) {
-        var mine = MARKERS.some(function (marker) { return text.indexOf(marker) !== -1; });
-        if (!mine) { window.location.reload(); }
-      })
-      .catch(function () { /* the dashboard is restarting: expected here */ });
-  }, 3000);
-}());
-</script>
-</body></html>
+  <h1>This node was removed from the cluster. It is rebuilding as a standalone node - about 2-3 minutes. Refresh this page when it is back.</h1>
+</div></body></html>
 """
 
-STANDALONE_PAGE = """<!doctype html>
+STANDALONE_PAGE = """
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KubeOS - __HOST__</title>
+<title>KubeOS</title>
 <style>
   :root { color-scheme: dark; }
-  body { margin:0; min-height:100vh; background:#0b0b0b; color:#e8e8e8;
-         font:14px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  .wrap { width:min(94vw,780px); margin:0 auto; padding:34px 0 60px; }
-  .brand { display:flex; align-items:baseline; gap:10px; margin-bottom:22px; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:#0b0b0b; color:#e8e8e8; font:14px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .card { width:min(92vw,560px); background:#111312; border:1px solid rgba(196,255,46,.25);
+          border-radius:10px; padding:26px; text-align:center; }
+  .brand { display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:18px; }
   .brand b { color:#c4ff2e; letter-spacing:.14em; font-size:15px; }
   .brand span { color:#6f7a6a; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
-  .card { background:#111312; border:1px solid rgba(196,255,46,.25); border-radius:10px;
-          padding:24px; margin-bottom:16px; }
-  h1 { font-size:17px; margin:0 0 10px; }
-  p { margin:8px 0; color:#c9cfc6; }
-  table { width:100%; border-collapse:collapse; }
-  th { text-align:left; color:#9aa596; font-size:11px; font-weight:600; padding:4px 12px 4px 0;
-       width:150px; vertical-align:top; }
-  td { padding:4px 12px 4px 0; font-size:13px; }
-  .bad { color:#ff8080; } .good { color:#c4ff2e; } .dim { color:#8b968a; }
-  code { background:#0d0f0d; border:1px solid #23271f; border-radius:4px; padding:1px 5px; font-size:12px; }
-  textarea { width:100%; box-sizing:border-box; min-height:86px; padding:10px 12px; border-radius:6px;
-             border:1px solid #2a2f28; background:#0d0f0d; color:#e8e8e8;
-             font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; resize:vertical; }
-  textarea:focus { outline:none; border-color:#c4ff2e; }
-  button { margin-top:14px; padding:10px 18px; border:0; border-radius:6px; background:#c4ff2e;
-           color:#0b0b0b; font-weight:700; font-size:14px; cursor:pointer; }
-  button[disabled] { opacity:.45; cursor:default; }
-  .note { color:#8b968a; font-size:12px; border-top:1px solid #1d211c; margin-top:14px; padding-top:12px; }
-  .status { margin-top:12px; font-size:13px; min-height:20px; }
-  /* Same lime spinner as the joining page, so the click answers instantly: the join takes a
-     minute and a button that only greys out reads as "nothing happened" (user, 2026-11-12). */
-  .spinner { width:34px; height:34px; margin:4px auto 12px; border-radius:50%;
-             border:4px solid rgba(196,255,46,.18); border-top-color:#c4ff2e;
-             animation:spin 900ms linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  #spinning { display:none; text-align:center; }
+  h1 { font-size:16px; margin:0; color:#c4ff2e; }
 </style></head>
-<body><div class="wrap">
+<body><div class="card">
   <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
-
-  <div class="card">
-    <h1>This machine is not part of a cluster</h1>
-    <p>The dashboard on <code>__HOST__</code> shows <strong>only this machine</strong>, because the
-       cluster it belonged to does not know it any more (its node record was removed). The other
-       machines are deliberately not shown here: that cluster is no longer this machine's.</p>
-    <p id="soon" class="dim" style="color:#c4ff2e"></p>
-  </div>
-
-  <div class="card">
-    <h1>This machine</h1>
-    <table id="facts"><tr><th>state</th><td class="dim">reading&hellip;</td></tr></table>
-  </div>
-
-  <div class="card">
-    <h1>Join a cluster</h1>
-    <p>On any node of the target cluster, open its dashboard, go to <strong>Join node</strong> and copy
-       the string it shows. Paste it here to make this machine a worker of that cluster.</p>
-    <textarea id="bundle" spellcheck="false" autocapitalize="off"
-      placeholder="KOSJOIN1.&hellip;  or  kubeadm join 192.168.122.5:6443 --token &hellip;"></textarea>
-    <button id="join">Join this machine</button>
-    <div class="status" id="status"></div>
-    <div id="spinning">
-      <div class="spinner"></div>
-      <p><strong id="spin-title">Joining this machine to a cluster&hellip;</strong></p>
-      <p class="dim" id="spin-detail" style="font-size:12px; min-height:18px"></p>
-      <p class="note">Do not close this tab. While the machine joins it restarts its own services,
-         so this tab can fail to load for a second - refresh it, or wait: the page turns into the
-         dashboard by itself once the node is Ready.</p>
-    </div>
-    <p class="note">Joining discards this machine's own cluster and makes it a worker of the one whose
-       string you pasted. This page turns back into the dashboard by itself when that has happened.</p>
-  </div>
-</div>
-<script>
-(function () {
-  var el = function (id) { return document.getElementById(id); };
-  function row(key, value, cls) {
-    var tr = document.createElement('tr');
-    var th = document.createElement('th');
-    th.textContent = key;
-    var td = document.createElement('td');
-    td.textContent = value;
-    if (cls) { td.className = cls; }
-    tr.appendChild(th); tr.appendChild(td);
-    return tr;
-  }
-  // The join takes a minute (reset, kubeadm join, CNI, Ready). While that happens this machine
-  // restarts its own services, so the honest thing to show is a spinner and a sentence, not a
-  // greyed-out button that looks like nothing happened (user, 2026-11-12).
-  var spinSince = 0;
-  function showSpinning(detail, title) {
-    if (!spinSince) { spinSince = Date.now(); }
-    var head = el('spin-title');
-    if (head && title) { head.textContent = title; }
-    el('spinning').style.display = 'block';
-    el('bundle').style.display = 'none';
-    el('join').style.display = 'none';
-    el('status').style.display = 'none';
-    var line = el('spin-detail');
-    if (line && detail) { line.textContent = detail; }
-  }
-  function hideSpinning(message) {
-    el('spinning').style.display = 'none';
-    el('bundle').style.display = '';
-    el('join').style.display = '';
-    el('status').style.display = '';
-    el('join').disabled = false;
-    if (message) {
-      var status = el('status');
-      status.className = 'status bad';
-      status.textContent = message;
-    }
-  }
-  function readFacts() {
-    var table = el('facts');
-    fetch('/kubeos-standalone/node', { headers: { 'Accept': 'application/json' } })
-      .then(function (answer) {
-        return answer.json().then(function (body) { return { ok: answer.ok, body: body }; });
-      })
-      .then(function (answer) {
-        table.innerHTML = '';
-        if (!answer.ok || answer.body.ok === false) {
-          throw new Error(answer.body.error || 'the console service refused the request');
-        }
-        var facts = answer.body;
-        table.appendChild(row('hostname', facts.hostname || '?'));
-        table.appendChild(row('addresses', (facts.addresses || []).join(', ') || '\u2014'));
-        table.appendChild(row('in a cluster', facts.member ? 'yes' : 'no',
-                              facts.member ? 'good' : 'bad'));
-        Object.keys(facts.units || {}).forEach(function (unit) {
-          table.appendChild(row(unit, facts.units[unit],
-                                facts.units[unit] === 'active' ? 'good' : 'dim'));
-        });
-      })
-      .catch(function (reason) {
-        table.innerHTML = '';
-        table.appendChild(row('this machine', String(reason.message || reason), 'bad'));
-      });
-  }
-  function pollState() {
-    fetch('/kubeos-standalone/state', { headers: { 'Accept': 'application/json' } })
-      .then(function (answer) { return answer.json(); })
-      .then(function (state) {
-        // Joined again: this page has nothing left to say, so hand the browser back to the
-        // dashboard. The membership probe is what notices, which is why it runs here too.
-        if (state.state === 'member') { window.location.reload(); return; }
-        // The unit is already running (a reload during a join, or another tab started it): keep
-        // the spinner up and carry the journal line, so the tab never looks stuck.
-        if (state.state === 'joining') { showSpinning(state.detail || ''); }
-        // The rebuild shows a spinner for two reasons at once: the gateway says so, or the
-        // countdown this page is already rendering has simply run out. The second one works even
-        // when the state request cannot be answered (the dashboard units are being reinstalled
-        // underneath this tab at that very moment).
-        var counting = typeof state.standalone_in === 'number' && state.standalone_in <= 0;
-        if (state.state === 'rebuilding' || counting) {
-          showSpinning('this machine is rebuilding its own one-node cluster; the dashboard comes ' +
-                       'back by itself when that is done',
-                       'Rebuilding this machine as a standalone KubeOS node\u2026');
-        } else if (state.state === 'detached' && spinSince && Date.now() - spinSince > 120000) {
-          // A rebuild that never started (or failed) must never trap the user behind a spinner:
-          // after two minutes give the form back.
-          hideSpinning();
-          spinSince = 0;
-        }
-        var soon = el('soon');
-        if (soon) {
-          if (state.standalone_in === null || state.standalone_in === undefined) {
-            soon.textContent = '';
-          } else if (state.standalone_in <= 0) {
-            soon.textContent = 'Rebuilding this machine as a standalone node now - the page comes back as the normal dashboard.';
-          } else {
-            soon.textContent = 'This machine rebuilds itself as a standalone KubeOS node in ' +
-              state.standalone_in + 's (unless you paste a join string above).';
-          }
-        }
-      })
-      .catch(function () {});
-  }
-  el('join').addEventListener('click', function () {
-    var bundle = el('bundle').value.trim();
-    var status = el('status');
-    if (!bundle) {
-      status.textContent = 'Paste the join string first.';
-      status.className = 'status bad';
-      return;
-    }
-    el('join').disabled = true;
-    spinSince = 0;
-    status.className = 'status dim';
-    status.textContent = 'Starting the join on this machine\u2026';
-    showSpinning('asking this machine\u2019s console to start the join\u2026');
-    fetch('/kubeos-standalone/join', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bundle: bundle })
-    })
-      .then(function (answer) {
-        return answer.json().then(function (body) { return { ok: answer.ok, body: body }; });
-      })
-      .then(function (answer) {
-        if (!answer.ok || answer.body.ok === false) {
-          throw new Error(answer.body.error || 'the join was refused');
-        }
-        showSpinning('the join is running as ' + (answer.body.unit || 'a systemd unit') +
-          ' \u2014 waiting for this node to be Ready');
-      })
-      .catch(function (reason) {
-        hideSpinning('Could not start the join: ' + String(reason.message || reason));
-      });
-  });
-  // The handover back to the dashboard is decided by the PAGE, not by /kubeos-standalone/state:
-  // that endpoint needs the login session, so if the session dies while the machine rebuilds
-  // itself (the dashboard units are reinstalled underneath this tab) the answer is a 401, the
-  // old code saw no state, and the tab never came back - the user's "no reload also"
-  // (2026-11-12). Re-fetching "/" needs nothing: it is the standalone page while this machine is
-  // on its own, and the dashboard (or the sign-in page) the moment it is not.
-  function pollPage() {
-    fetch('/', { cache: 'no-store' })
-      .then(function (answer) { return answer.text(); })
-      .then(function (text) {
-        var stillMine = text.indexOf('not part of a cluster') !== -1 ||
-                        text.indexOf('Rebuilding this machine as a standalone') !== -1;
-        if (!stillMine) { window.location.reload(); }
-      })
-      .catch(function () {
-        // the dashboard is restarting underneath this tab: expected, try again in a moment
-      });
-  }
-  readFacts();
-  pollState();
-  // 3 s, not 5: this page has to feel alive while the join or the rebuild runs.
-  window.setInterval(pollState, 3000);
-  window.setInterval(pollPage, 3000);
-}());
-</script>
-</body></html>
+  <h1>This node was removed from the cluster. It is rebuilding as a standalone node - about 2-3 minutes. Refresh this page when it is back.</h1>
+</div></body></html>
 """
 
 
@@ -824,16 +560,6 @@ KUBECTL = "/usr/bin/kubectl"
 # It creates no Pod itself: the Deployment/StatefulSet does, exactly as when a node is removed.
 REBALANCE_ANNOTATION = "kubeos.io/rebalanced-at"
 
-# ---------------------------------------------------------------------------- the SPA watchdog
-# Headlamp's own loading state is a black screen with three dots, and when the CLUSTER API cannot
-# be reached (this node's kubeconfig points at an API server that is asleep, restarting, or was
-# never there) it stays on that screen for ever: no message, no retry, nothing to click (user,
-# 2026-11-13: "when i refresh it comes in whole screen sometimes it coming automatically").
-# The gateway already knows whether that API answers - it is what the membership probe asks - so
-# every HTML page it proxies gets this small script: it watches /kubeos-cluster-health, explains
-# the wait in KubeOS's own words, and reloads the page by itself once the API is back.
-WATCH_SNIPPET = b'<script src="/kubeos-watch.js" defer></script>'
-
 # The dashboard's own scale (user, 2026-11-22). Headlamp lays itself out for a wide viewport:
 # in a 1366x768 window at 100% the sidebar, the four Overview cards and the Events table are
 # cramped, which is why the product owner reads the dashboard at 70% browser zoom - the size the
@@ -882,84 +608,6 @@ UI_ZOOM_SNIPPET = (
     b'"html,body,#root,#root>div,.xterm{height:calc(100vh / "+z+")!important}";'
     b'}}catch(e){}})()</script>'
 ) if UI_ZOOM and UI_ZOOM.lower() not in ("1", "1.0", "none", "off") else b""
-WATCH_JS = b"""/* KubeOS dashboard watchdog: says why the screen is empty, and reloads when it is not. */
-(function () {
-  var failures = 0;
-  var card = null;
-  var busy = false;
-
-  function build() {
-    var wrap = document.createElement('div');
-    wrap.setAttribute('data-kubeos-watch', 'overlay');
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0b0b0b;' +
-      'display:flex;align-items:center;justify-content:center;' +
-      'font:14px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
-    var box = document.createElement('div');
-    box.style.cssText = 'width:min(92vw,540px);background:#111312;border:1px solid rgba(196,255,46,.25);' +
-      'border-radius:10px;padding:26px;text-align:center;color:#e8e8e8;';
-    var brand = document.createElement('div');
-    brand.style.cssText = 'margin-bottom:18px;color:#c4ff2e;letter-spacing:.14em;font-size:15px;font-weight:700;';
-    brand.textContent = 'KUBEOS';
-    var spinner = document.createElement('div');
-    spinner.style.cssText = 'width:46px;height:46px;margin:6px auto 18px;border-radius:50%;' +
-      'border:4px solid rgba(196,255,46,.18);border-top-color:#c4ff2e;animation:kubeosspin 900ms linear infinite;';
-    var style = document.createElement('style');
-    style.textContent = '@keyframes kubeosspin{to{transform:rotate(360deg)}}';
-    var title = document.createElement('div');
-    title.style.cssText = 'font-size:16px;margin:0 0 10px;';
-    title.textContent = 'Waiting for the cluster';
-    var detail = document.createElement('div');
-    detail.setAttribute('data-kubeos-watch', 'detail');
-    detail.style.cssText = 'color:#c9cfc6;margin:8px 0;';
-    var note = document.createElement('div');
-    note.style.cssText = 'margin-top:16px;color:#8b968a;font-size:12px;border-top:1px solid #1d211c;padding-top:12px;';
-    note.textContent = 'This page reloads by itself as soon as the cluster answers again. ' +
-      'Nothing is broken and there is nothing to do.';
-    box.appendChild(brand); box.appendChild(spinner); box.appendChild(title);
-    box.appendChild(detail); box.appendChild(note);
-    wrap.appendChild(box); wrap.appendChild(style);
-    return wrap;
-  }
-
-  function show(detail) {
-    if (!card) {
-      card = build();
-      document.body.appendChild(card);
-    }
-    var line = card.querySelector('[data-kubeos-watch="detail"]');
-    if (line && detail) { line.textContent = detail; }
-  }
-
-  function check() {
-    if (busy) { return; }
-    busy = true;
-    fetch('/kubeos-cluster-health', { cache: 'no-store' })
-      .then(function (answer) { return answer.json(); })
-      .then(function (body) {
-        if (body && body.api_reachable) {
-          failures = 0;
-          if (card) { window.location.reload(); }
-          return;
-        }
-        failures += 1;
-        if (failures >= 2) {
-          show((body && body.detail) || 'the cluster API is not answering');
-        }
-      })
-      .catch(function () {
-        failures += 1;
-        if (failures >= 2) { show("this node's dashboard is not answering yet"); }
-      })
-      .then(function () { busy = false; });
-  }
-
-  window.setInterval(check, 3000);
-  check();
-}());
-"""
-
-
-
 def kubectl_run(kubeconfig: str, *args: str, timeout: int = 30) -> tuple[bool, str]:
     """Run kubectl for its exit code only (delete/patch answer in prose, not JSON)."""
     if not kubeconfig or not os.path.exists(kubeconfig):
@@ -1005,6 +653,10 @@ def kubectl_json(kubeconfig: str, *args: str, timeout: int = 20) -> tuple[bool, 
         return False, None, f"kubectl answered something that is not JSON ({reason})"
 
 DEFAULT_KUBECONFIG = "/etc/kubeos-dashboard/kubeconfig"
+# The control plane's "Remove node" action writes this label on the Node object. It is the
+# transport for the removal: the worker's console is 127.0.0.1-only, so the control plane
+# cannot command it directly, but the cluster API is reachable from both sides.
+REMOVE_LABEL = "kubeos.io/remove"
 
 
 JOIN_STATE_TTL = 2.0
@@ -1045,6 +697,32 @@ def join_in_progress() -> tuple[bool, str]:
         _join_cache["running"] = running
         _join_cache["detail"] = detail
     return running, detail
+
+
+JOIN_STATUS_FILE = "/var/lib/kubeos/join-status.json"
+
+
+def join_status() -> dict:
+    """The join's progress, exactly as kubeos-node-join last wrote it.
+
+    WHY A FILE AND NOT THE CONSOLE: the Join page used to ask kubeos-console, whose token lives
+    in the cluster the join is deleting - so the answer died with the cluster and the page spun
+    for ever (user, 2026-12-14). kubeos-node-join writes this file on the node's own disk, so it
+    keeps answering through the reset.
+
+    A missing or unreadable file is reported as `unknown` rather than invented: "no join has run
+    on this node yet" is a true and useful answer, and a page that shows it can offer a reload.
+    """
+    try:
+        with open(JOIN_STATUS_FILE, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except OSError:
+        return {"phase": "unknown", "detail": "no join has run on this node yet"}
+    except ValueError:
+        return {"phase": "unknown", "detail": "the join status file is not valid JSON"}
+    if not isinstance(data, dict) or "phase" not in data:
+        return {"phase": "unknown", "detail": "the join status file has no phase"}
+    return data
 
 
 STANDALONE_STATE_TTL = 2.0
@@ -1112,6 +790,38 @@ def request_standalone(console_port: int, token_file: str) -> tuple[bool, str]:
         connection.close()
 
 
+def request_remove(console_port: int, token_file: str) -> tuple[bool, str]:
+    """Ask this node's console to remove it from the cluster (POST /action/remove).
+
+    The console runs kubeos-node-standalone --removed, which stops kubelet, deletes this node's
+    own Node object and rebuilds the machine as a standalone node. Same transport as
+    request_standalone: the token never leaves the node.
+    """
+    token = ""
+    try:
+        with open(token_file, "r", encoding="utf-8") as handle:
+            token = handle.read().strip()
+    except OSError as reason:
+        return False, f"console token unreadable ({reason})"
+    connection = http.client.HTTPSConnection("127.0.0.1", console_port, timeout=30,
+                                             context=UPSTREAM_TLS)
+    try:
+        connection.request("POST", "/action/remove",
+                           body=b"{}", headers={
+                               "Authorization": f"Bearer {token}",
+                               "Content-Type": "application/json",
+                               "Content-Length": "2",
+                               "Host": f"127.0.0.1:{console_port}",
+                           })
+        response = connection.getresponse()
+        payload = response.read().decode("utf-8", "replace")
+        return 200 <= response.status < 300, f"HTTP {response.status}: {payload.strip()[:200]}"
+    except OSError as reason:
+        return False, f"console did not answer ({reason})"
+    finally:
+        connection.close()
+
+
 class Membership:
     """Is this machine still a NODE of the cluster its dashboard is configured for?
 
@@ -1147,10 +857,10 @@ class Membership:
         with self._lock:
             if state != self.state:
                 log(f"membership: {self.state} -> {state} ({detail or 'no detail'})")
-            if state == "detached" and self.state != "detached":
+            if state in ("detached", "removed") and self.state != state:
                 self._detached_since = time.monotonic()
                 self._standalone_fired = False
-            if state != "detached":
+            if state not in ("detached", "removed"):
                 self._detached_since = 0.0
             self.state = state
             self.detail = detail
@@ -1170,14 +880,23 @@ class Membership:
         if join_in_progress()[0]:
             return
         with self._lock:
-            if self.state != "detached" or self._standalone_fired:
+            if self._standalone_fired:
                 return
-            if not self._detached_since or time.monotonic() - self._detached_since < self.standalone_after:
+            if self.state == "removed":
+                # The control plane asked for this node to leave: the label IS the instruction,
+                # so there is nothing to wait for.
+                self._standalone_fired = True
+            elif self.state == "detached":
+                if not self._detached_since or time.monotonic() - self._detached_since < self.standalone_after:
+                    return
+                self._standalone_fired = True
+            else:
                 return
-            self._standalone_fired = True        # set before the call: never fire twice
-        log(f"has been removed from its cluster for {int(self.standalone_after)}s - "
+        log("the control plane marked this node for removal - rebuilding it as a standalone node"
+            if self.state == "removed" else
+            f"has been removed from its cluster for {int(self.standalone_after)}s - "
             "rebuilding this machine as a standalone node")
-        ok, detail = self.on_detached()
+        ok, detail = self.on_detached(self.state)
         if ok:
             log(f"standalone bring-up started ({detail})")
         else:
@@ -1209,7 +928,8 @@ class Membership:
         try:
             done = subprocess.run(
                 [KUBECTL, "--kubeconfig", self.kubeconfig, "get", "node", self.hostname,
-                 "-o", "name", "--request-timeout=8s", "--cache-dir", "/tmp/kubeos-auth-cache"],
+                 "-o", "jsonpath={.metadata.labels}", "--request-timeout=8s",
+                 "--cache-dir", "/tmp/kubeos-auth-cache"],
                 capture_output=True, text=True, timeout=30,
                 # The unit runs with ProtectHome=yes and ProtectSystem=strict, so kubectl must
                 # not try to read or write anything under $HOME; PrivateTmp=yes gives it a
@@ -1221,7 +941,15 @@ class Membership:
             return
         stderr = (done.stderr or "").strip()
         if done.returncode == 0 and (done.stdout or "").strip():
-            self._set("member", "this machine is a node of the cluster its dashboard points at")
+            labels = {}
+            try:
+                labels = json.loads(done.stdout)
+            except ValueError:
+                labels = {}
+            if isinstance(labels, dict) and labels.get(REMOVE_LABEL) == "true":
+                self._set("removed", "the control plane marked this node for removal")
+            else:
+                self._set("member", "this machine is a node of the cluster its dashboard points at")
         elif "NotFound" in stderr or "not found" in stderr:
             self._set("detached", stderr.splitlines()[-1] if stderr
                       else "the cluster does not know this node any more")
@@ -1392,6 +1120,79 @@ class Gateway(BaseHTTPRequestHandler):
             connection.close()
             self._send_json(503, {"ok": False,
                                   "error": f"this node's console service did not answer ({reason})"})
+            return
+        connection.close()
+        self._send(status, payload, content_type="application/json; charset=utf-8")
+
+    # -- removing a worker node from the cluster ------------------------------
+    # WHY THE GATEWAY AND NOT THE BROWSER: the removal must run ON the node being removed
+    # (its kubeos-console.service stops kubelet, deletes its own Node object and rebuilds the
+    # machine), and a browser cannot call another node's console without a second certificate
+    # exception. The gateway can: it reads the cluster console token from the Secret and makes
+    # the hop server-side, exactly like it does for its own console.
+    def _remove_node(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._send_json(400, {"ok": False, "error": "bad Content-Length"})
+            return
+        if length <= 0 or length > 4096:
+            self._send_json(400, {"ok": False, "error": "expected a small JSON body"})
+            return
+        try:
+            request = json.loads(self.rfile.read(length).decode("utf-8", "replace"))
+        except ValueError:
+            self._send_json(400, {"ok": False, "error": "the body is not JSON"})
+            return
+        name = str(request.get("node") or "").strip()
+        if not name:
+            self._send_json(400, {"ok": False, "error": "no node name"})
+            return
+        conf = self.membership.kubeconfig
+        ok, node, error = kubectl_json(conf, "get", "node", name, "-o", "json")
+        if not ok:
+            self._send_json(404, {"ok": False, "error": f"no such node: {error}"})
+            return
+        labels = (node.get("metadata") or {}).get("labels") or {}
+        if "node-role.kubernetes.io/control-plane" in labels:
+            self._send_json(400, {"ok": False,
+                                  "error": "this is the control plane; removing it would destroy the cluster"})
+            return
+        ip = ""
+        for address in ((node.get("status") or {}).get("addresses") or []):
+            if address.get("type") == "InternalIP":
+                ip = str(address.get("address") or "")
+                break
+        if not ip:
+            self._send_json(400, {"ok": False, "error": "the node has no InternalIP"})
+            return
+        ok, secret, error = kubectl_json(conf, "get", "secret", "-n", "kubeos-system",
+                                         "kubeos-console-token", "-o", "json")
+        if not ok:
+            self._send_json(503, {"ok": False, "error": f"cannot read the console token: {error}"})
+            return
+        token = ""
+        try:
+            token = base64.b64decode(((secret.get("data") or {}).get("token") or "")).decode()
+        except (ValueError, TypeError):
+            token = ""
+        if not token:
+            self._send_json(503, {"ok": False, "error": "the console token Secret is empty"})
+            return
+        body = b"{}"
+        headers = {"Authorization": f"Bearer {token}", "Host": f"{ip}:{self.console_port}",
+                   "Content-Type": "application/json", "Content-Length": str(len(body))}
+        connection = http.client.HTTPSConnection(ip, self.console_port, timeout=90,
+                                                 context=UPSTREAM_TLS)
+        try:
+            connection.request("POST", "/action/remove", body=body, headers=headers)
+            response = connection.getresponse()
+            payload = response.read()
+            status = response.status
+        except OSError as reason:
+            connection.close()
+            self._send_json(503, {"ok": False,
+                                  "error": f"the node's console did not answer ({reason})"})
             return
         connection.close()
         self._send(status, payload, content_type="application/json; charset=utf-8")
@@ -1742,11 +1543,6 @@ class Gateway(BaseHTTPRequestHandler):
                     raw = raw.replace(b"</head>", UI_ZOOM_SNIPPET + b"</head>", 1)
                 else:
                     raw = UI_ZOOM_SNIPPET + raw
-            if WATCH_SNIPPET not in raw:
-                if b"</body>" in raw:
-                    raw = raw.replace(b"</body>", WATCH_SNIPPET + b"</body>", 1)
-                else:
-                    raw = raw + WATCH_SNIPPET
             self.send_response(response.status, response.reason)
             for key, value in response.getheaders():
                 lower = key.lower()
@@ -2035,13 +1831,15 @@ class Gateway(BaseHTTPRequestHandler):
             return
 
 
+        if path == "/kubeos-join-status":
+            # The Join page's own progress, read from the file kubeos-node-join writes. Behind
+            # the login gate because it names the phases of a root operation on this node.
+            self._send_json(200, join_status())
+            return
+
         if path == "/kubeos-node-health":
             state, detail = self.membership.snapshot()
             self._send_json(200, host_health(state, detail))
-            return
-
-        if path == "/kubeos-watch.js":
-            self._send(200, WATCH_JS, content_type="application/javascript; charset=utf-8")
             return
 
         if path == "/kubeos-cluster-health":
@@ -2067,6 +1865,14 @@ class Gateway(BaseHTTPRequestHandler):
             self._standalone(path)
             return
 
+        if path == "/kubeos-remove-node":
+            # Behind the login gate on purpose: this wipes a node.
+            if self.command in ("POST", "PUT"):
+                self._remove_node()
+            else:
+                self._send_json(405, {"ok": False, "error": "POST only"})
+            return
+
         joining, join_detail = join_in_progress()
         if joining:
             # Announce the work instead of letting Headlamp paint its own red failure: the browser
@@ -2085,6 +1891,22 @@ class Gateway(BaseHTTPRequestHandler):
                 self._send_json(503, {"state": "joining",
                                       "error": "this machine is joining a cluster",
                                       "detail": join_detail})
+            return
+
+        if standalone_bringup_in_progress():
+            # The node is rebuilding itself as a standalone node right now (the removal path).
+            # The API is down for most of that, so the membership state is "unknown" and the
+            # proxy would answer with an error page - show the one message instead.
+            if self._is_websocket():
+                self._send(503, b"this node is rebuilding itself\n",
+                           content_type="text/plain; charset=utf-8")
+                return
+            wants_html = "text/html" in (self.headers.get("Accept") or "") or path == "/"
+            if self.command in ("GET", "HEAD") and wants_html:
+                self._send(200, REBUILDING_PAGE.replace("__HOST__", self.hostname).encode())
+            else:
+                self._send_json(503, {"state": "rebuilding",
+                                      "error": "this node is rebuilding itself as a standalone node"})
             return
 
         if self.membership.snapshot()[0] == "detached":
@@ -2179,7 +2001,8 @@ def main() -> int:
     Gateway.membership = Membership(
         args.kubeconfig, args.self_node or Gateway.hostname, args.probe_interval,
         standalone_after=args.standalone_after,
-        on_detached=lambda: request_standalone(args.console_port, args.console_token_file),
+        on_detached=lambda state: (request_remove if state == "removed" else request_standalone)(
+            args.console_port, args.console_token_file),
     )
     Gateway.membership.start()
 
