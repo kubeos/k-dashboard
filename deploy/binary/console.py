@@ -708,6 +708,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/action/standalone":
             self._standalone_post()
             return
+        if path == "/action/remove":
+            self._remove_post()
+            return
         if path == "/etcd/snapshot":
             self._snapshot_post()
             return
@@ -1611,6 +1614,40 @@ class Handler(BaseHTTPRequestHandler):
                          "result": values[0] if values else "",
                          "entered": values[1] if len(values) > 1 else "",
                          "last_log_line": (journal.stdout or "").strip()[-300:]})
+
+    # ---- removing this node from its cluster -------------------------------
+    # Fired by the dashboard's "Remove node" action, from ANY node's dashboard: the gateway
+    # calls THIS node's console, which runs kubeos-node-standalone --removed. That script stops
+    # kubelet FIRST, deletes this node's own Node object, and rebuilds the machine as a
+    # standalone node. Deleting the object without stopping kubelet is what made the old
+    # "delete the node" useless: kubelet re-created it within seconds.
+    REMOVE_UNIT = "kubeos-node-standalone"
+    REMOVE_HELPER = "/usr/bin/kubeos-node-standalone"
+
+    def _remove_post(self) -> None:
+        if not self._action_allowed():
+            self._json(403, {"ok": False, "error": "bad token"})
+            return
+        if not os.path.exists(self.REMOVE_HELPER):
+            self._json(500, {"ok": False,
+                             "error": f"{self.REMOVE_HELPER} is missing - this node's image has no standalone helper"})
+            return
+        subprocess.run(["/usr/bin/systemctl", "reset-failed", self.REMOVE_UNIT],
+                       capture_output=True, text=True, timeout=15)
+        result = subprocess.run(
+            ["/usr/bin/systemd-run", "--unit", self.REMOVE_UNIT, "--no-block",
+             "--description=KubeOS: removed from the cluster - rebuilding as a standalone node",
+             self.REMOVE_HELPER, "--removed"],
+            capture_output=True, text=True, timeout=30,
+        )
+        if result.returncode != 0:
+            self._json(500, {"ok": False,
+                             "error": (result.stderr or result.stdout or "systemd-run failed").strip()})
+            return
+        log(f"{self.client_address[0]} started the removal as unit {self.REMOVE_UNIT}")
+        self._json(202, {"ok": True, "unit": self.REMOVE_UNIT,
+                         "detail": "this node was removed from the cluster and is rebuilding as a "
+                                   "standalone node"})
 
     def _join_get(self) -> None:
         if not self._action_allowed():

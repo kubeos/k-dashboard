@@ -20,55 +20,12 @@ import re
 import shutil
 import sys
 
-SPLASH_CSS = """<style>
-      .splash {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #050B05;
-      }
-
-      .kubeos-spinner {
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        border: 6px solid rgba(163, 240, 0, 0.2);
-        border-top-color: #A3F000;
-        animation: kubeos-spin 0.9s linear infinite;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .kubeos-spinner {
-          animation: none;
-        }
-      }
-
-      @keyframes kubeos-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
+# The only thing left of the loading screen: a background colour, so a refresh does not
+# flash white while the app mounts. No spinner, no text, no Reload button (user decision
+# 2026-12-14: "just remove it from all over dashboard").
+MINIMAL_CSS = """<style>
+      html, body { margin: 0; background: #050B05; }
     </style>"""
-
-# Runs inside the splash div. If the app has not mounted after 15 s, replace the ring with
-# a Reload button: the splash can otherwise spin for ever when one request fails.
-WATCHDOG = """<script>
-      (function () {
-        var started = Date.now();
-        var timer = setInterval(function () {
-          if (!document.querySelector('.kubeos-spinner')) { clearInterval(timer); return; }
-          if (Date.now() - started < 5000) return;
-          clearInterval(timer);
-          var splash = document.querySelector('.splash');
-          if (!splash) return;
-          splash.innerHTML = '<div style="text-align:center;color:#c9cfc6;font:14px/1.6 system-ui,sans-serif">' +
-            '<p style="margin:0 0 12px">The dashboard is taking longer than usual.</p>' +
-            '<button onclick="location.reload()" style="background:#A3F000;color:#050B05;border:0;border-radius:6px;padding:8px 16px;font:600 14px system-ui,sans-serif;cursor:pointer">Reload</button></div>';
-        }, 1000);
-      })();
-    </script>"""
 
 MANIFEST = {
     "short_name": "KubeOS",
@@ -119,33 +76,41 @@ def main() -> int:
         die(f"{index} is missing")
     html = index.read_text(encoding="utf-8")
 
-    if "kubeos-spinner" in html:
+    if "kubeos-branded" in html:
         print("brand-frontend: already branded, nothing to do")
         return 0
+    html = "<!-- kubeos-branded -->\n" + html
 
-    # 1. The loading splash: three dots -> one lime ring.
-    html, style_count = re.subn(r"<style>.*?</style>", SPLASH_CSS, html, count=1, flags=re.S)
-    if style_count != 1:
-        die("could not find the splash <style> block in index.html")
-    html = replace_once(html, 'class="loader"', 'class="kubeos-spinner"', "loader span")
+    # 1. NO loading splash (user decision 2026-12-14). Headlamp's three-dot splash - and the
+    #    KubeOS ring that replaced it - is removed outright: a refresh shows the page's
+    #    background until the app mounts, with no spinner, no text and no Reload button. The
+    #    splash's <style> block goes with it; only the background colour stays, so the page
+    #    does not flash white. Removing the div also removes the old splash watchdog, which
+    #    lived inside it.
+    if 'class="splash"' in html:
+        html, style_count = re.subn(r"<style>.*?</style>", MINIMAL_CSS, html, count=1, flags=re.S)
+        if style_count != 1:
+            die("could not find the splash <style> block in index.html")
+        # A previously branded file also carries the old splash watchdog INSIDE the div, and
+        # that script contains a '</div>' in a JS string - so match to the script's closing
+        # tag first and fall back to the plain div (a fresh upstream extraction has no script).
+        html, splash_count = re.subn(
+            r'\s*<div class="splash">.*?</script>\s*</div>', "", html, count=1, flags=re.S
+        )
+        if splash_count != 1:
+            html, splash_count = re.subn(
+                r'\s*<div class="splash">.*?</div>', "", html, count=1, flags=re.S
+            )
+        if splash_count != 1:
+            die("could not find the splash div in index.html")
 
-    # 1b. A watchdog for the splash. The app waits for Headlamp's bundles AND the KubeOS
-    #     plugin before it mounts, so a slow first load (or one failed request) leaves the
-    #     ring spinning for ever. After 15 s the ring becomes a Reload button, which turns
-    #     "stuck" into "recoverable". The preload starts the plugin fetch earlier: it is
-    #     the largest single request on the critical path.
+    # 1b. Start the plugin fetch earlier: it is the largest single request on the critical
+    #     path, and there is no splash left to hide the wait.
     html = replace_once(
         html,
         "</head>",
         '<link rel="preload" href="/plugins/kubeos/main.js" as="script">\n</head>',
         "head close",
-    )
-    html = replace_once(
-        html,
-        '<span class="kubeos-spinner" role="status" aria-live="polite" aria-label="Loading"></span>',
-        '<span class="kubeos-spinner" role="status" aria-live="polite" aria-label="Loading"></span>'
-        + WATCHDOG,
-        "splash span",
     )
 
     # 2. The tab icon: Headlamp's files are replaced below; drop the mask-icon link

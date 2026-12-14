@@ -1,0 +1,172 @@
+diff --git a/frontend/src/components/kubeos/RemovalNotice.tsx b/frontend/src/components/kubeos/RemovalNotice.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/components/kubeos/RemovalNotice.tsx
+@@ -0,0 +1,77 @@
++/**
++ * KubeOS: the one message a worker shows when the control plane has removed it.
++ *
++ * WHY IT EXISTS: removing a node is not "delete the Node object" - the kubelet re-creates that
++ * object within seconds. The control plane's "Remove" action writes the label kubeos.io/remove
++ * on the node instead; the node's own gateway sees it and runs kubeos-node-standalone --removed
++ * (stop kubelet, delete the object, rebuild as a standalone node). This component is the only
++ * thing the operator sees while that happens: one message, no spinner, no buttons, no
++ * auto-reload (user decision 2026-12-14).
++ */
++import { request } from '../../lib/k8s/apiProxy';
++import Box from '@mui/material/Box';
++import Typography from '@mui/material/Typography';
++import React from 'react';
++
++const REMOVE_LABEL = 'kubeos.io/remove';
++const POLL_MS = 5000;
++
++export default function RemovalNotice() {
++  const [removed, setRemoved] = React.useState(false);
++
++  React.useEffect(() => {
++    let cancelled = false;
++    let timer: number | undefined;
++    const check = async () => {
++      try {
++        const me: any = await fetch('/kubeos-node', { cache: 'no-store' }).then(r => r.json());
++        const name = String(me?.node ?? '');
++        if (!name) {
++          return;
++        }
++        // The fork's request() wraps some responses in a `.json` field (the same shape the
++        // NFS page handles with its apiJson helper), so unwrap before reading the labels.
++        const response: any = await request(`/api/v1/nodes/${name}`);
++        const node: any = response?.json ?? response;
++        const labels = node?.metadata?.labels ?? {};
++        if (!cancelled && labels[REMOVE_LABEL] === 'true') {
++          setRemoved(true);
++        }
++      } catch {
++        // the cluster is going away while the node rebuilds: keep the last state
++      }
++    };
++    check();
++    timer = window.setInterval(check, POLL_MS);
++    return () => {
++      cancelled = true;
++      if (timer !== undefined) {
++        window.clearInterval(timer);
++      }
++    };
++  }, []);
++
++  if (!removed) {
++    return null;
++  }
++  return (
++    <Box
++      sx={{
++        position: 'fixed',
++        inset: 0,
++        zIndex: 2500,
++        bgcolor: '#0b0b0b',
++        display: 'flex',
++        alignItems: 'center',
++        justifyContent: 'center',
++        p: 4,
++        textAlign: 'center',
++      }}
++    >
++      <Typography variant="h6" sx={{ color: '#c4ff2e', maxWidth: 560, fontWeight: 600 }}>
++        This node was removed from the cluster. It is rebuilding as a standalone node - about 2-3
++        minutes. Refresh this page when it is back.
++      </Typography>
++    </Box>
++  );
++}
+
+diff --git a/frontend/src/components/App/Layout.tsx b/frontend/src/components/App/Layout.tsx
+--- a/frontend/src/components/App/Layout.tsx
++++ b/frontend/src/components/App/Layout.tsx
+@@ -52,6 +52,7 @@
+ import ShortcutsSettings from './Settings/ShortcutsSettings';
+ import { applyBackendThemeConfig } from './themeSlice';
+ import TopBar from './TopBar';
++import RemovalNotice from '../kubeos/RemovalNotice';
+ import VersionDialog from './VersionDialog';
+ 
+ export interface LayoutProps {}
+@@ -331,6 +332,7 @@
+       <ResourceShortcuts />
+       <CssBaseline enableColorScheme />
+       <ActionsNotifier />
++      <RemovalNotice />
+       <Box sx={{ display: 'flex', height: '100dvh' }}>
+         {panels.left.map(it => (
+           <it.component key={it.id} />
+
+diff --git a/frontend/src/components/common/Resource/DeleteButton.tsx b/frontend/src/components/common/Resource/DeleteButton.tsx
+--- a/frontend/src/components/common/Resource/DeleteButton.tsx
++++ b/frontend/src/components/common/Resource/DeleteButton.tsx
+@@ -67,6 +67,7 @@
+   // Pods offer both delete and evict; other resources only delete. `action` is
+   // the one currently being confirmed, defaulting to the useEvict setting.
+   const isPod = item?.kind === 'Pod';
++  const isNode = item?.kind === 'Node';
+   const [action, setAction] = React.useState<DeleteAction>(
+     settingsObj.useEvict && isPod ? 'evict' : 'delete'
+   );
+@@ -82,6 +83,29 @@
+   const deleteFunc = React.useCallback(
+     () => {
+       if (!item) {
++        return;
++      }
++
++      // KubeOS: deleting a Node object does not remove the node - its kubelet re-creates it
++      // within seconds. Write the removal label instead; the node's own dashboard then stops
++      // kubelet, deletes the object and rebuilds the machine (kubeos-node-standalone --removed).
++      if (item.kind === 'Node') {
++        const nodeName = item.metadata.name;
++        dispatch(
++          clusterAction(
++            item.patch.bind(item, { metadata: { labels: { 'kubeos.io/remove': 'true' } } }),
++            {
++              startMessage: t('Removing node {{ itemName }}…', { itemName: nodeName }),
++              cancelledMessage: t('Cancelled removal of {{ itemName }}.', { itemName: nodeName }),
++              successMessage: t('Node {{ itemName }} is being removed.', { itemName: nodeName }),
++              errorMessage: t('Error removing node {{ itemName }}.', { itemName: nodeName }),
++              cancelUrl: location.pathname,
++              startUrl: item.getListLink(),
++              errorUrl: item.getListLink(),
++              ...options,
++            }
++          )
++        );
+         return;
+       }
+ 
+@@ -233,11 +257,16 @@
+ 
+           <ConfirmDialog
+             open={openAlert}
+-            title={action === 'evict' ? t('translation|Evict Pod') : t('translation|Delete item')}
++            title={action === 'evict' ? t('translation|Evict Pod') : isNode ? t('translation|Remove node') : t('translation|Delete item')}
+             description={
+               <Grid container direction="column">
+                 <Grid item>
+-                  {action === 'evict'
++                  {isNode
++                    ? t(
++                        'translation|Remove node {{ itemName }}? It will leave the cluster and rebuild itself as a standalone KubeOS node. Its pods are not moved automatically.',
++                        { itemName: item.metadata.name }
++                      )
++                    : action === 'evict'
+                     ? t('translation|Are you sure you want to evict pod {{ itemName }}?', {
+                         itemName: item.metadata.name,
+                       })
+@@ -245,7 +274,7 @@
+                         itemName: item.metadata.name,
+                       })}
+                 </Grid>
+-                {action !== 'evict' && (
++                {action !== 'evict' && !isNode && (
+                   <Grid item sx={{ mt: 1 }}>
+                     <FormControlLabel
+                       control={

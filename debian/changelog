@@ -1,3 +1,103 @@
+kubeos-dashboard (0.1.0-41) trixie; urgency=medium
+
+  * Join Cluster page: the two paragraphs are shorter and match the current
+    behaviour, and they are one step bigger (body1). The join paragraph now says
+    to refresh when the node appears in the control plane.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 02:15:00 +0530
+
+kubeos-dashboard (0.1.0-40) trixie; urgency=medium
+
+  * Join Cluster page wording: the section titles lose their numbering and say
+    what the node becomes ("To make this node as control plane — generate a
+    token", "To make this node worker paste the controlplane token here"), the
+    button is "Join", and the join field and the button sit on one line.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 01:55:00 +0530
+
+kubeos-dashboard (0.1.0-39) trixie; urgency=medium
+
+  * The removal message is served while the node rebuilds itself. The rebuild
+    takes the node's own API down, so the membership state is "unknown" and the
+    gateway proxied to a dead upstream (an error page). While
+    kubeos-node-standalone is running the gateway answers with the one removal
+    message instead.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 01:35:00 +0530
+
+kubeos-dashboard (0.1.0-38) trixie; urgency=medium
+
+  * The gateway's own pages are the simple messages now. The joining page (a
+    spinner with a 5 s auto-refresh), the rebuilding page and the "not part of a
+    cluster" page (a countdown, a facts table and a join form) are replaced by
+    one line each: the join message and the removal message. No spinner, no
+    countdown, no buttons, no auto-refresh.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 01:25:00 +0530
+
+kubeos-dashboard (0.1.0-37) trixie; urgency=medium
+
+  * Fix the removal notice: the fork's request() wraps some responses in a
+    `.json` field, so the notice never saw the node's labels and the message
+    never appeared. It unwraps now, like the NFS page's apiJson helper.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 01:10:00 +0530
+
+kubeos-dashboard (0.1.0-36) trixie; urgency=medium
+
+  * Node removal, the simple way: the node's Delete action now removes the node.
+    Headlamp's delete only deletes the Node object, and the kubelet re-creates
+    it within seconds; the fork's Delete action writes the label
+    kubeos.io/remove=true instead. The node's own dashboard sees the label,
+    shows one message - "This node was removed from the cluster. It is
+    rebuilding as a standalone node - about 2-3 minutes. Refresh this page
+    when it is back." - and runs kubeos-node-standalone --removed, which stops
+    kubelet, deletes the node object and rebuilds the machine as a standalone
+    node. No spinner, no buttons, no auto-reload.
+  * The gateway watchdog (the "Waiting for the cluster" overlay) is removed:
+    the pages that need a message now carry it themselves.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 15 Dec 2026 00:35:00 +0530
+
+kubeos-dashboard (0.1.0-35) trixie; urgency=medium
+
+  * The Join Cluster page is built into the frontend instead of the plugin.
+    A hard refresh on a plugin page could render before the plugin registered
+    its route, leaving a blank page; built-in pages are part of the app, so
+    they mount immediately. The page itself is unchanged: the 166-character
+    join command, the one-message join flow, and the "do not join yourself"
+    guard that compares this node own addresses.
+  * The plugin no longer registers the Join page (bundle 54 KB -> 44 KB).
+
+ -- KubeOS <mail@kubeos.in>  Mon, 14 Dec 2026 23:35:00 +0530
+
+kubeos-dashboard (0.1.0-34) trixie; urgency=medium
+
+  * Join Cluster: the token is the plain `kubeadm join` command. "Generate
+    token" used to print a ~3,700-character base64 blob because it embedded the
+    joining node's dashboard kubeconfig (a ~1.5 KB CA certificate plus a ~1 KB
+    service-account token). It now prints exactly what
+    `kubeadm token create --print-join-command` prints - endpoint, bootstrap
+    token and CA hash, 166 characters - and the kubeconfig is published
+    separately in ConfigMap kube-public/kubeos-join-<token-id>, which
+    kubeos-node-join (kubeos-cli 1.0.0-47) fetches before the join. Old
+    KOSJOIN1 strings are still accepted.
+  * Join Cluster: after "Join this node" the page shows one plain message -
+    "Check the control plane dashboard. Refresh this page when this node shows
+    up as a worker." - with no spinner, no splash, no buttons, no progress and
+    no auto-reload. The watcher that polled the console (whose token lives in
+    the cluster the join deletes) is gone.
+  * The loading splash is removed entirely: Headlamp's three-dot splash (which
+    the branding overlay had replaced with a KubeOS ring and a "taking longer
+    than usual" watchdog) is deleted from index.html, leaving only a background
+    colour.
+  * The gateway serves the join's progress at GET /kubeos-join-status, read
+    from /var/lib/kubeos/join-status.json (kubeos-cli 1.0.0-47 writes it). The
+    Join page does not use it yet; it is there for debugging and for a future
+    status view.
+
+ -- KubeOS <mail@kubeos.in>  Mon, 14 Dec 2026 23:05:00 +0530
+
 kubeos-dashboard (0.1.0-33) trixie; urgency=medium
 
   * Cluster Settings cleanup: Node Shell and Appearance are gone. Node Shell
