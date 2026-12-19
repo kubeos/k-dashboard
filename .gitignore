@@ -9,9 +9,14 @@ node_modules/
 # conversation, not part of the product
 .shots/
 
-# assemble-binary output (deploy/binary/build-binary.sh); the release tarball is
-# vendored separately under vendor/release/
+# assemble-binary output (deploy/binary/build-binary.sh)
 /release/
+
+# The three large binaries live on the `vendor` branch, never on dev/main: git history is
+# append-only, so a tarball committed here would add a blob on every release and force a
+# history rewrite each time. scripts/vendor-fetch.sh puts them in the working tree on demand.
+/vendor/headlamp/*/*.tgz
+/vendor/release/*.tar.gz
 debian/files
 debian/*.substvars
 debian/.debhelper/

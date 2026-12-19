@@ -15,6 +15,9 @@ override_dh_auto_build:
 # The payload goes exactly where the ISO put it: kubeos-dashboard-install (in kubeos-cli) reads
 # RELEASE, verifies SHA256 and unpacks the tarball into this directory.
 override_dh_auto_install:
+	# The release payload lives on the `vendor` branch, not in the source tree (dev/main carry
+	# no large blobs). This puts it in vendor/ and verifies it against the committed checksums.
+	sh scripts/vendor-fetch.sh
 	install -d -m 0755 debian/kubeos-dashboard/usr/share/kubeos/dashboard
 	install -m 0644 vendor/release/*.tar.gz debian/kubeos-dashboard/usr/share/kubeos/dashboard/
 	install -m 0644 vendor/release/RELEASE   debian/kubeos-dashboard/usr/share/kubeos/dashboard/RELEASE

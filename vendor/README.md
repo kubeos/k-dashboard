@@ -1,17 +1,30 @@
 # vendor/ - the vendored pieces, committed so the build needs no network
 
 `kubeos-dashboard` does not compile Headlamp's Go server and does not download anything at
-build time. The two pieces this product ships are **committed here** and every build
-re-verifies them against the digests pinned in `deploy/binary/build-binary.sh`: the server
+build time. The two pieces this product ships are **committed on the `vendor` branch** and every
+build re-verifies them against the digests pinned in `deploy/binary/build-binary.sh`: the server
 binary is upstream's, byte for byte; the frontend is built from the KubeOS fork
 (`deploy/frontend/README.md`).
 
+**Why a branch and not `dev`/`main`:** git history is append-only. A tarball committed to a
+normal branch adds a new blob on every release while the old one stays in every earlier commit,
+so "only one version in history" needed a full history rewrite each time (that happened for
+0.1.0-44 and 0.1.0-47, and it forced `main` to be rewritten too). The `vendor` branch is a
+single orphan commit that is rewritten per release, so it always has exactly one version of each
+file and nothing accumulates. `dev`/`main` carry no large blobs at all; the three paths are
+gitignored there, and `scripts/vendor-fetch.sh` materialises them from the branch (a normal
+clone already has it, so the build still needs no network).
+
 ```
-vendor/headlamp/v0.46.0/
+vendor/headlamp/v0.46.0/          (the .tgz files are on the `vendor` branch)
 ├── headlamp-server.tgz   40 MB   the image layer whose only file is headlamp/headlamp-server
 ├── frontend.tgz          12 MB   headlamp/frontend/ (the UI, built from the KubeOS fork)
-├── SHA256SUMS                    sha256 of the two files above
-└── README.md                     provenance, written by build-binary.sh --vendor
+├── SHA256SUMS                    sha256 of the two files above (committed on dev)
+└── README.md                     provenance, written by build-binary.sh --vendor (on dev)
+
+vendor/release/                   (the .tar.gz is on the `vendor` branch)
+├── kubeos-dashboard-0.1.0-linux-amd64.tar.gz   the release the deb ships
+├── RELEASE  SHA256                its name and checksum (committed on dev)
 ```
 
 ## Why commit 52 MB of binaries
@@ -88,8 +101,19 @@ docker manifest inspect ghcr.io/headlamp-k8s/headlamp:vX.Y.Z            # pick t
 docker manifest inspect ghcr.io/headlamp-k8s/headlamp@sha256:<that>     # its two layer digests
 ```
 
-Then commit `vendor/headlamp/vX.Y.Z/` together with the digest change in the script. The old
-version directory can be deleted in the same commit; keeping two versions doubles the
+Then commit the small files (`SHA256SUMS`, `README.md`, the digest change in the script) on
+`dev`, and put the new tarballs on the `vendor` branch with one commit:
+
+```sh
+git checkout vendor
+cp <new tarballs> vendor/headlamp/vX.Y.Z/ vendor/release/
+git add -f vendor/headlamp vendor/release
+git commit --amend --no-edit          # the branch is always ONE commit
+git push --force origin vendor
+git checkout dev
+```
+
+The old version directory can be dropped in the same rewrite; keeping two versions doubles the
 repository size for nothing.
 
 ## Why not git LFS

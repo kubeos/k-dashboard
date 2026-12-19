@@ -2,9 +2,9 @@
 # repositories use (kubeos-apt/.github/workflows/deb-build.yml). Verify-only: it never signs
 # and never publishes.
 #
-# The deb is built from the release archive committed under vendor/release/ - debian/rules
-# installs that artefact and verifies it against SHA256 at build time, so nothing is rebuilt
-# here either.
+# The deb is built from the release archive on the repository's `vendor` branch - debian/rules
+# runs scripts/vendor-fetch.sh (which fetches that branch when the checkout does not have it),
+# installs the artefact and verifies it against SHA256, so nothing is rebuilt here either.
 name: build
 
 on:

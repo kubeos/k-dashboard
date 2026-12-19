@@ -14,11 +14,13 @@
 #        the KubeOS fork. Nothing else from the image is used - not the base OS, not the
 #        52 MB `chown` layer that duplicates those files, not the upstream bundled plugins.
 #
-#        Both pieces are VENDORED in this repository (vendor/headlamp/), so a clone
-#        of kubeos-dashboard builds a working dashboard with no network and no registry
-#        account: that is the whole point of vendoring them. A layer digest IS the
-#        sha256 of its bytes, so the pinned digests below verify the vendored files on
-#        every build - a corrupted or swapped file fails instead of shipping.
+#        Both pieces are VENDORED, on the repository's `vendor` branch (not on dev/main:
+#        a tarball committed to a normal branch adds a blob on every release, which is what
+#        forced a history rewrite each time). scripts/vendor-fetch.sh materialises them into
+#        vendor/ from that branch, so a clone of kubeos-dashboard builds a working dashboard
+#        with no network and no registry account. A layer digest IS the sha256 of its bytes,
+#        so the pinned digests below verify the vendored files on every build - a corrupted
+#        or swapped file fails instead of shipping.
 # SAFE   Re-runnable. Default mode touches release/ only. --vendor also rewrites
 #        vendor/headlamp/<version>/ (run it only when bumping HEADLAMP_VERSION: it needs
 #        network, and the files it writes go into git). It never touches a node or a
@@ -124,6 +126,9 @@ VERSION=${VERSION:-0.1.0}
 NAME=kubeos-dashboard-${VERSION}-linux-amd64
 STAGE=$OUT/$NAME
 
+# The tarballs live on the `vendor` branch; put them in vendor/ before anything reads them.
+sh "$REPO/scripts/vendor-fetch.sh"
+
 mkdir -p "$CACHE"
 if [ "$MODE" = vendor ]; then
     [ -n "${FRONTEND_TGZ:-}" ] ||
@@ -173,7 +178,9 @@ if [ "$MODE" = vendor ]; then
         printf 'build: it sets `REACT_APP_HEADLAMP_PRODUCT_NAME` at build time, so the document title and the\n'
         printf 'About dialog say KubeOS without a runtime DOM rewrite.\n'
     } > "$VENDOR_DIR/README.md"
-    log "vendored both layers into $VENDOR_DIR (commit this directory)"
+    log "vendored both layers into $VENDOR_DIR"
+    log "now commit them to the 'vendor' branch (dev/main must not carry them):"
+    log "  git checkout vendor && git add -f vendor/headlamp vendor/release && git commit -m 'vendor: <version>' && git push --force origin vendor"
 fi
 
 # ---- assemble -----------------------------------------------------------

@@ -8,7 +8,7 @@ This repository holds only the KubeOS-specific layer:
 |---|---|
 | `deploy/frontend/` | Headlamp frontend fork: patches for branding, NFS, Join Cluster, node removal/notice, Node Health, Helm, Rebalance, Snapshots and Notifications; Disks (LVM/LVM-Thin) is in the vendored `frontend.tgz` but its patch was never generated (`deploy/frontend/README.md`) |
 | `deploy/binary/` | the host release: gateway, console, installer, `kubeos-trust-ca` |
-| `vendor/headlamp/` | upstream's server binary and the fork's built frontend, vendored by digest |
+| `vendor/headlamp/` | upstream's server binary and the fork's built frontend, vendored by digest **on the `vendor` branch** (see below) |
 
 Nothing here modifies Headlamp's Go server: the binary is upstream's, unmodified. The
 frontend is built from a fork: most changes are the patch set in `deploy/frontend/`, with the
@@ -73,6 +73,10 @@ tar -xzf kubeos-dashboard-0.1.0-linux-amd64.tar.gz && cd kubeos-dashboard-0.1.0-
 `build-binary.sh` needs only tar and sha256sum, and **no network**: the two pieces it
 assembles - the static `headlamp-server` and the built frontend - are vendored in
 [`vendor/headlamp/`](vendor/README.md), verified against their pinned digests on every build.
+The three large binaries live on the **`vendor` branch**, not on `dev`/`main` (git history is
+append-only, so a tarball committed to a normal branch would add a blob on every release);
+`scripts/vendor-fetch.sh` puts them in the working tree from that branch, and both
+`build-binary.sh` and `debian/rules` call it.
 So a clone of this repository produces a deployable dashboard with no docker, no Go, no Node
 and no registry account. Upstream publishes no standalone server binary, and compiling
 Headlamp needs Go 1.26, so reusing the released binary keeps us on upstream's exact build;

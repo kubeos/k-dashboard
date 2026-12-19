@@ -15,8 +15,10 @@ That writes `release/kubeos-dashboard-<version>-linux-amd64.tar.gz` (~50 MB comp
 
 **The build needs no network.** The two pieces it assembles - Headlamp's static
 `headlamp-server` and the frontend built from the KubeOS fork - are **vendored in this
-repository** under `vendor/headlamp/<version>/`, and every build re-verifies them against the
-pinned digests before restoring anything from them. So a clone of this repository builds a
+repository** on the `vendor` branch (not on `dev`/`main`: a tarball on a normal branch adds a
+blob on every release). `scripts/vendor-fetch.sh` puts them under `vendor/headlamp/<version>/`
+from that branch, and every build re-verifies them against the pinned digests before restoring
+anything from them. So a clone of this repository builds a
 working dashboard with no docker, no Go, no Node, no registry account and no `ghcr.io`.
 A single modified byte in a vendored file stops the build with the expected and actual
 digest (`vendor/README.md` explains the provenance and the licence).
