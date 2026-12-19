@@ -1,28 +1,29 @@
 # Vendored Headlamp v0.46.0 (KubeOS fork)
 
-Source: `ghcr.io/headlamp-k8s/headlamp:v0.46.0` (linux/amd64 manifest), two layers extracted.
+Source: `headlamp-server` from `ghcr.io/headlamp-k8s/headlamp:v0.46.0` (linux/amd64 manifest);
+`frontend.tgz` is built from the KubeOS fork.
 
 | file | contents | digest |
 |---|---|---|
 | `headlamp-server.tgz` | `headlamp/headlamp-server` (static Go binary), **upstream, unmodified** | `sha256:f745ef7900f22b212a50bd446fb6a1a180457b1ddc1b80116e1e223295eb4a16` |
-| `frontend.tgz` | `headlamp/frontend/` (built UI), **built from the KubeOS fork** | `sha256:890da93cf3a06e6fa43c592a51b11b0838793bffa65adefe29527767fc389cad` |
+| `frontend.tgz` | `headlamp/frontend/` (built UI), **built from the KubeOS fork** | `sha256:42f49453b6323831013ad46f5950854adeaef3f19d098861dc5c2e8b2f3b8eb6` |
 
 Upstream is Apache-2.0: see `LICENSE` and `NOTICE` in the repository root.
 The digests above are re-verified on every build, so a swapped file cannot ship.
 
 **The frontend is no longer upstream's.** It is built from a clone of the pinned tag with
-`deploy/frontend/patches/` applied (the KubeOS pages that are built into the app instead of
-loaded as a runtime plugin), then packaged as `headlamp/frontend/` and vendored here. The
-patch set is the record of what changed; `deploy/frontend/README.md` explains the build.
-The Go server binary stays byte-identical to upstream.
+`deploy/frontend/patches/` applied (the KubeOS pages, compiled into the app with no runtime
+plugin), then packaged as `headlamp/frontend/` and vendored here. The patch set is the record
+of what changed; `deploy/frontend/README.md` explains the build. The Go server binary stays
+byte-identical to upstream.
 
 **Branding overlay (2026-12-13).** On top of the fork, `deploy/binary/brand-frontend.py`
 rewrites the *extracted* frontend after the digest check — Headlamp's three-dot loading splash
-becomes a KubeOS lime ring, and its favicon set / `manifest.json` / description meta become
-KubeOS's (`deploy/branding/`). This is deliberate: the browser fetches the splash and the tab
-icon before the plugin runs, so a runtime override cannot reach them. The overlay asserts its
-upstream anchors, so a Headlamp upgrade fails the build instead of silently shipping Headlamp
-branding.
+is removed, and its favicon set / `manifest.json` / description meta become KubeOS's
+(`deploy/branding/`). This is deliberate: the browser fetches the splash and the tab
+icon before the app's scripts run, and there is no runtime plugin to override them. The overlay
+asserts its upstream anchors, so a Headlamp upgrade fails the build instead of silently shipping
+Headlamp branding.
 
 **Product name (2026-12-14).** The fork's `app/app-build-manifest.json` carries
 `"product": { "productName": "KubeOS" }`, which is upstream's own mechanism for a product

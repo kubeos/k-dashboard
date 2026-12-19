@@ -12,6 +12,17 @@ on:
   pull_request:
 
 jobs:
+  # Hard rule 2026-12-16: the repo must carry only the current release tarball and the current
+  # Headlamp layers - never old versions in history. Needs full history, so fetch-depth: 0.
+  tarballs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check that only the current tarballs are in history
+        run: sh scripts/check-tarballs.sh
+
   deb:
     uses: kubeos/kubeos-apt/.github/workflows/deb-build.yml@main
     with:

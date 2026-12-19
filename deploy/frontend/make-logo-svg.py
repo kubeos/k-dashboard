@@ -8,7 +8,7 @@ WHY    Upstream's AppLogo.tsx imports icon-{dark,light}.svg and logo-{dark,light
        vector trace would be a redraw - which the branding rules forbid. These files wrap the
        exact PNGs in SVG, which gives the fork upstream's file format and keeps the artwork
        pixel-identical; at the 30 px display height the 128 px source is 4x oversampled.
-       The PNGs are the source of truth (kubeos/src/assets/), so this script is the record
+       The PNGs are the source of truth (deploy/branding/source/), so this script is the record
        instead of a 200 KB binary patch.
 SAFE   Re-runnable; it only writes the four files it names.
 """
@@ -19,7 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-ASSETS = os.path.join(REPO, "kubeos", "src", "assets")
+ASSETS = os.path.join(REPO, "deploy", "branding", "source")
 MARK = os.path.join(ASSETS, "mark.png")
 WORDMARK = os.path.join(ASSETS, "wordmark.png")
 

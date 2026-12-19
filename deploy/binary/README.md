@@ -7,23 +7,23 @@ everything needed to produce and install that form of it.
 ## Build the release
 
 ```sh
-cd kubeos && npm run build && cd -   # only if src/ changed: dist/ is committed
 deploy/binary/build-binary.sh
 ```
 
 That writes `release/kubeos-dashboard-<version>-linux-amd64.tar.gz` (~50 MB compressed,
 ~125 MB unpacked) and prints its sha256.
 
-**The build needs no network.** The two upstream pieces it assembles - Headlamp's static
-`headlamp-server` and its built frontend - are **vendored in this repository** under
-`vendor/headlamp/<version>/`, and every build re-verifies them against the pinned layer
-digests before restoring anything from them. So a clone of this repository builds a
+**The build needs no network.** The two pieces it assembles - Headlamp's static
+`headlamp-server` and the frontend built from the KubeOS fork - are **vendored in this
+repository** under `vendor/headlamp/<version>/`, and every build re-verifies them against the
+pinned digests before restoring anything from them. So a clone of this repository builds a
 working dashboard with no docker, no Go, no Node, no registry account and no `ghcr.io`.
 A single modified byte in a vendored file stops the build with the expected and actual
 digest (`vendor/README.md` explains the provenance and the licence).
 
-The plugin bundle (`kubeos/dist/main.js`) is committed for the same reason, so
-the only optional dependency left, and only when you edit the TypeScript, is `npm`.
+There is no runtime plugin to build: the KubeOS pages are compiled into the frontend fork
+(`deploy/frontend/README.md`) and shipped in the vendored frontend layer, so building the release
+needs no Node toolchain.
 
 Why not compile it ourselves: upstream Headlamp needs Go 1.26, and upstream publishes no
 standalone server binary - only Electron desktop builds. Reusing the static binary from
@@ -34,18 +34,24 @@ toolchain, and the digest pin makes the content auditable.
 
 ```sh
 HEADLAMP_VERSION=vX.Y.Z \
-BINARY_LAYER=sha256:… FRONTEND_LAYER=sha256:… \
+BINARY_LAYER=sha256:… FRONTEND_TGZ=/path/to/rebuilt/frontend.tgz \
   deploy/binary/build-binary.sh --vendor
 ```
 
-`--vendor` fetches from `ghcr.io`, then rewrites `vendor/headlamp/<version>/` (the two
-layer files, `SHA256SUMS`, `README.md`). Commit that directory with the digest change.
-`--online` ignores `vendor/` and only fetches - useful to check that a new version
-downloads at all before committing 52 MB to git.
+`--vendor` fetches the `headlamp-server` layer from `ghcr.io`, takes the fork's rebuilt frontend
+from `FRONTEND_TGZ` (which sets `FRONTEND_LAYER` to its sha256), and rewrites
+`vendor/headlamp/<version>/` (the two layer files, `SHA256SUMS`, `README.md`). Commit that
+directory with the digest change. `--online` ignores `vendor/` and only fetches the server
+binary - useful to check that a new version downloads at all before committing 52 MB to git.
+
+The frontend is the exception: it is built from the KubeOS fork, not pulled from
+`ghcr.io`. On a Headlamp bump, rebuild the fork against the new tag
+(`deploy/frontend/README.md`) and pass the repackaged `frontend.tgz` as `FRONTEND_TGZ`.
 
 The tarball also ships upstream's `LICENSE` and `NOTICE`, because it redistributes
-upstream's binary; `VERSION` inside the release records the upstream version, both layer
-digests and the plugin's sha256.
+upstream's binary; `VERSION` inside the release records the release version, the upstream
+Headlamp version and image, both layer digests, the upstream licence and unmodified flags, and
+the build date.
 
 ## Install on a node
 
@@ -56,7 +62,8 @@ cd kubeos-dashboard-0.1.0-linux-amd64
 ```
 
 Then open `https://<node-ip>:30443/`. The certificate is self-signed unless you pass
-`--tls-cert/--tls-key`, so the browser warns once.
+`--tls-cert/--tls-key`, so the browser warns once. Sign in with the node's root password (or
+any account in the `sudo` group).
 
 `install.sh` creates the unprivileged `kubeos-dashboard` user, copies the files, writes
 `/etc/default/kubeos-dashboard` with the flags, installs the unit, enables and starts it,
@@ -70,8 +77,7 @@ generated certificate, `--no-start`. `./uninstall.sh [--purge]` reverses it.
 
 ```
 /usr/lib/kubeos-dashboard/headlamp-server     static Go binary, ~90 MB
-/usr/share/kubeos-dashboard/frontend/         Headlamp's built frontend
-/usr/share/kubeos-dashboard/plugins/          the KubeOS plugin bundle (branding, NFS, disks, join, node controls)
+/usr/share/kubeos-dashboard/frontend/         Headlamp's built frontend (KubeOS pages compiled in)
 /etc/kubeos-dashboard/kubeconfig              the identity the server proxies with
 /etc/kubeos-dashboard/tls.{crt,key}           HTTPS
 /etc/default/kubeos-dashboard                 flags: port, paths, --app-name=KubeOS
@@ -81,18 +87,23 @@ generated certificate, `--no-start`. `./uninstall.sh [--purge]` reverses it.
 `headlamp-server` is started with `--kubeconfig`, so **every user shares one identity**:
 whatever the kubeconfig is allowed to do, the dashboard can do. That is the same model as
 the container deployment's `unsafeUseServiceAccountToken`, and it is why the kubeconfig
-should be a dedicated, scoped credential rather than `admin.conf` in production. The
-dashboard has no login of its own - put it behind TLS you trust and, if it must be
-reachable from an untrusted network, behind a reverse proxy that authenticates.
+should be a dedicated, scoped credential rather than `admin.conf` in production. Headlamp has
+no login of its own, so `install.sh` puts the `kubeos-dashboard-auth` gateway in front of it
+(the node's root password, or any `sudo` account; `--no-login` turns this off). The gateway
+owns the public port and Headlamp listens on loopback behind it; the console is reached through
+the gateway's `/console-api/*` proxy.
 
 The unit runs with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome` and a single
 writable path (`/var/lib/kubeos-dashboard`). It listens on a high port, so it needs no
 capabilities.
 
-## What the plugin needs from the cluster
+## What the pages need from the cluster
 
-The pages use the same Kubernetes API a `kubectl` user would: create Pods in
-`kubeos-system` for the shell and the power actions, `pods/exec` for the terminal, and
-`persistentvolumes`/`storageclasses` for storage. The container deployment binds its
-service account to `cluster-admin`; the binary needs an identity with equivalent rights.
-That grant belongs to the KubeOS side, not here.
+The KubeOS pages call the same Kubernetes API a `kubectl` user would, through the dashboard's
+kubeconfig: workloads, nodes, persistent volumes and storage classes, and the KubeOS objects
+(`NFSExport`, `LVMVolumeGroup`, `LVMThinPool`, node-removal annotations). Restart, Power off and
+Shell go through `kubeos-console.service` on the node via the gateway's `/console-api/*` proxy,
+using the per-machine Secret `kubeos-system/kubeos-console-token` - no Pods are created.
+
+The binary therefore needs an identity with cluster-admin-equivalent rights. That grant belongs
+to the KubeOS side, not here.

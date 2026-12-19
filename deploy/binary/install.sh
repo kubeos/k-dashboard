@@ -1,8 +1,8 @@
 #!/bin/sh
 # WHEN   run as root on the node, from an unpacked release directory:
 #            ./install.sh --kubeconfig /etc/kubernetes/admin.conf
-#        It is also the upgrade path: re-running it replaces the binary, frontend and
-#        plugin and restarts the unit. Certificates and the kubeconfig are kept unless
+#        It is also the upgrade path: re-running it replaces the binary and the frontend
+#        and restarts the unit. Certificates and the kubeconfig are kept unless
 #        you pass --tls-cert/--tls-key or a new --kubeconfig.
 # WHY    The dashboard runs as a host service (no Pod, no image), so something has to
 #        put the files in place, create the unprivileged user, give it exactly the
@@ -13,8 +13,7 @@
 #
 # Layout it creates:
 #   /usr/lib/kubeos-dashboard/headlamp-server        the static Go binary
-#   /usr/share/kubeos-dashboard/frontend/            Headlamp's built frontend
-#   /usr/share/kubeos-dashboard/plugins/             the KubeOS plugin bundle
+#   /usr/share/kubeos-dashboard/frontend/            Headlamp's built frontend (KubeOS pages built in)
 #   /etc/kubeos-dashboard/kubeconfig                 identity the server proxies with
 #   /etc/kubeos-dashboard/tls.{crt,key}              HTTPS, self-signed if not supplied
 #   /etc/default/kubeos-dashboard                    the flags (port, paths)
@@ -157,7 +156,6 @@ done
 [ -x "$SRC/bin/headlamp-server" ] || die "incomplete release: $SRC/bin/headlamp-server is missing"
 [ -x "$SRC/bin/kubeos-dashboard-server" ] || die "incomplete release: $SRC/bin/kubeos-dashboard-server is missing"
 [ -s "$SRC/share/frontend/index.html" ] || die "incomplete release: $SRC/share/frontend/index.html is missing"
-[ -s "$SRC/share/plugins/kubeos/main.js" ] || die "incomplete release: the KubeOS plugin bundle is missing"
 
 # ---- user ----------------------------------------------------------------
 if ! id "$RUN_USER" >/dev/null 2>&1; then
@@ -175,12 +173,11 @@ install -m 0755 "$SRC/bin/headlamp-server" "$BIN_DIR/headlamp-server.real"
 # everything else; the unit's ExecStart points at kubeos-dashboard-server.
 install -m 0755 "$SRC/bin/kubeos-dashboard-server" "$BIN_DIR/kubeos-dashboard-server"
 rm -rf "$SHARE_DIR/frontend" "$SHARE_DIR/plugins"
-install -d -m 0755 "$SHARE_DIR/frontend" "$SHARE_DIR/plugins"
+install -d -m 0755 "$SHARE_DIR/frontend"
 cp -a "$SRC/share/frontend/." "$SHARE_DIR/frontend/"
-cp -a "$SRC/share/plugins/." "$SHARE_DIR/plugins/"
 chown -R root:root "$BIN_DIR" "$SHARE_DIR"
 chmod -R a+rX "$BIN_DIR" "$SHARE_DIR"
-log "installed the binary, the frontend and the plugin"
+log "installed the binary and the frontend"
 
 # ---- identity ------------------------------------------------------------
 # Version skew is normal: the binary and the frontend must come from the same
@@ -556,7 +553,9 @@ fi
 # ---- flags + unit --------------------------------------------------------
 ARGS="--kubeconfig=$CONF_DIR/kubeconfig"
 ARGS="$ARGS --html-static-dir=$SHARE_DIR/frontend"
-ARGS="$ARGS --plugins-dir=$SHARE_DIR/plugins"
+# No plugin mechanism: empty values disable Headlamp's two default per-user plugin dirs too,
+# so the server scans nothing and requests to /plugins return an empty list.
+ARGS="$ARGS --plugins-dir= --user-plugins-dir="
 ARGS="$ARGS --listen-addr=$HEADLAMP_LISTEN --port=$HEADLAMP_PORT"
 ARGS="$ARGS --tls-cert-path=$CONF_DIR/tls.crt --tls-key-path=$CONF_DIR/tls.key"
 ARGS="$ARGS --app-name=KubeOS"

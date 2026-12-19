@@ -1,0 +1,57 @@
+--- a/frontend/src/components/Sidebar/useSidebarItems.tsx
++++ b/frontend/src/components/Sidebar/useSidebarItems.tsx
+@@ -220,11 +220,6 @@
+             url: '/settings/general',
+           },
+           {
+-            name: 'plugins',
+-            label: t('translation|Plugins'),
+-            url: '/settings/plugins',
+-          },
+-          {
+             name: 'settingsCluster',
+             label: t('glossary|Cluster'),
+             url: '/settings/cluster',
+--- a/frontend/src/lib/router/index.tsx
++++ b/frontend/src/lib/router/index.tsx
+@@ -21,8 +21,6 @@
+ import AddCluster from '../../components/App/CreateCluster/AddCluster';
+ import Home from '../../components/App/Home';
+ import NotificationList from '../../components/App/Notifications/List';
+-import PluginSettings from '../../components/App/PluginSettings';
+-import PluginSettingsDetails from '../../components/App/PluginSettings/PluginSettingsDetails';
+ import Settings from '../../components/App/Settings';
+ import SettingsCluster from '../../components/App/Settings/SettingsCluster';
+ import SettingsClusters from '../../components/App/Settings/SettingsClusters';
+@@ -1109,31 +1107,6 @@
+       </PageGrid>
+     ),
+   },
+-  // DISABLED UNTIL DATA HOOK UP
+-  plugins: {
+-    path: '/settings/plugins',
+-    exact: true,
+-    name: 'Plugins',
+-    sidebar: {
+-      item: 'plugins',
+-      sidebar: DefaultSidebars.HOME,
+-    },
+-    useClusterURL: false,
+-    noAuthRequired: true,
+-    component: () => <PluginSettings />,
+-  },
+-  pluginDetails: {
+-    path: '/settings/plugins/:name/:type?',
+-    exact: true,
+-    name: 'Plugin Details',
+-    sidebar: {
+-      item: 'plugins',
+-      sidebar: DefaultSidebars.HOME,
+-    },
+-    useClusterURL: false,
+-    noAuthRequired: true,
+-    component: () => <PluginSettingsDetails />,
+-  },
+   portforwards: {
+     path: '/portforwards',
+     exact: true,

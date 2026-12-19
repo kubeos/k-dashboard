@@ -4,10 +4,10 @@
 WHEN   deploy/binary/build-binary.sh, right after the vendored frontend layer is
        extracted into the release tree.
 WHY    Headlamp's index.html carries a three-dot loading splash and its own favicon
-       set. The browser fetches both BEFORE the KubeOS plugin runs, so the plugin's
-       runtime override (kubeos/src/index.tsx) cannot win: the tab shows Headlamp's
-       icon and every refresh flashes Headlamp's dots. This overlay is the only place
-       that can change what the browser sees first.
+       set. The browser fetches both BEFORE the app's scripts run, so a runtime
+       override cannot win: the tab shows Headlamp's icon and every refresh flashes
+       Headlamp's dots. This overlay is the only place that can change what the
+       browser sees first.
 SAFE   Re-runnable (a second run detects the overlay and exits 0). Every replacement
        asserts its upstream anchor exists exactly once, so a Headlamp upgrade fails
        the build loudly instead of silently shipping Headlamp branding.
@@ -103,15 +103,6 @@ def main() -> int:
             )
         if splash_count != 1:
             die("could not find the splash div in index.html")
-
-    # 1b. Start the plugin fetch earlier: it is the largest single request on the critical
-    #     path, and there is no splash left to hide the wait.
-    html = replace_once(
-        html,
-        "</head>",
-        '<link rel="preload" href="/plugins/kubeos/main.js" as="script">\n</head>',
-        "head close",
-    )
 
     # 2. The tab icon: Headlamp's files are replaced below; drop the mask-icon link
     #    (a monochrome Headlamp mark Safari would otherwise use) and retheme the page.

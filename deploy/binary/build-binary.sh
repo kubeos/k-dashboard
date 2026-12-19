@@ -3,16 +3,18 @@
 #        systemd-deployable release instead of a container image:
 #            deploy/binary/build-binary.sh              # offline, from vendor/
 #            deploy/binary/build-binary.sh --online     # ignore vendor/, use ghcr.io
-#            deploy/binary/build-binary.sh --vendor     # (re)fill vendor/ from ghcr.io
+#            FRONTEND_TGZ=/path/frontend.tgz deploy/binary/build-binary.sh --vendor
+#                                                       # upstream bump: vendor the ghcr.io binary
+#                                                       # + the freshly built fork frontend
 # WHY    KubeOS runs its control plane as host services and keeps no base Pods, so the
 #        dashboard has to run as a binary on the node. Upstream Headlamp publishes no
 #        standalone server binary (its releases are Electron desktop builds), so this
-#        assembles the release from the two layers of the official image that hold
-#        exactly what a host install needs: the static `headlamp-server` and the built
-#        frontend. Nothing else from the image is used - not the base OS, not the 52 MB
-#        `chown` layer that duplicates those files, not the upstream bundled plugins.
+#        assembles the release from the two pieces a host install needs: the static
+#        `headlamp-server` (a layer of the official image) and the frontend built from
+#        the KubeOS fork. Nothing else from the image is used - not the base OS, not the
+#        52 MB `chown` layer that duplicates those files, not the upstream bundled plugins.
 #
-#        The two layers are VENDORED in this repository (vendor/headlamp/), so a clone
+#        Both pieces are VENDORED in this repository (vendor/headlamp/), so a clone
 #        of kubeos-dashboard builds a working dashboard with no network and no registry
 #        account: that is the whole point of vendoring them. A layer digest IS the
 #        sha256 of its bytes, so the pinned digests below verify the vendored files on
@@ -22,8 +24,8 @@
 #        network, and the files it writes go into git). It never touches a node or a
 #        cluster.
 #
-# The plugin bundle must be built first (it is committed, but rebuild it after editing):
-#     cd kubeos && npm run build
+# There is no runtime plugin to build: the KubeOS pages are compiled into the frontend
+# fork (deploy/frontend/README.md) and consumed from the vendored frontend layer.
 set -eu
 
 log() { printf 'build-binary: %s\n' "$*"; }
@@ -38,24 +40,27 @@ CACHE=$OUT/.cache
 #   docker manifest inspect ghcr.io/headlamp-k8s/headlamp:v0.46.0   (amd64 image)
 #   docker manifest inspect ghcr.io/headlamp-k8s/headlamp@sha256:<that digest>
 # Layer 1 = the only file in it is headlamp/headlamp-server.
-# Layer 2 = headlamp/frontend/ (index.html plus the built assets).
+# Layer 2 = headlamp/frontend/ (index.html plus the built assets). For the KubeOS build this
+# is not an upstream layer: it is the frontend built from the fork, rebuilt and repackaged
+# first (deploy/frontend/README.md), and the digest is the sha256 of that frontend.tgz. On a
+# bump, pass the rebuilt tarball as FRONTEND_TGZ with --vendor and this digest is set from it.
 HEADLAMP_VERSION=${HEADLAMP_VERSION:-v0.46.0}
 IMAGE_REPO=${IMAGE_REPO:-headlamp-k8s/headlamp}
 BINARY_LAYER=${BINARY_LAYER:-sha256:f745ef7900f22b212a50bd446fb6a1a180457b1ddc1b80116e1e223295eb4a16}
-FRONTEND_LAYER=${FRONTEND_LAYER:-sha256:b39e9aaf8761ed4bd19ede37f10ab88fa6770cb8eaa1efbf2a1efc824bb7c1a2}
-PLUGIN_DIST=$REPO/kubeos/dist
+FRONTEND_LAYER=${FRONTEND_LAYER:-sha256:42f49453b6323831013ad46f5950854adeaef3f19d098861dc5c2e8b2f3b8eb6}
 VENDOR_DIR=$REPO/vendor/headlamp/$HEADLAMP_VERSION
 
 # auto   = vendored files if present, ghcr.io otherwise (the normal build)
 # online = always ghcr.io, ignores vendor/ (use when the version is not vendored yet)
-# vendor = ghcr.io, then write the result into vendor/ (the bump path)
+# vendor = fetch the binary layer from ghcr.io, take the fork frontend from FRONTEND_TGZ,
+#          then write both into vendor/ (the upstream bump path; see deploy/frontend/README.md)
 MODE=auto
 while [ $# -gt 0 ]; do
     case $1 in
         --online) MODE=online; shift ;;
         --vendor) MODE=vendor; shift ;;
         -h | --help)
-            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *) die "unknown argument: $1 (try --help)" ;;
@@ -114,30 +119,25 @@ fetch_layer() { # fetch_layer <digest> <file>
 }
 
 # ---- inputs -------------------------------------------------------------
-[ -s "$PLUGIN_DIST/main.js" ] || die "no plugin bundle at $PLUGIN_DIST/main.js - run: cd kubeos && npm run build"
-
-# Is dist/main.js older than src/? Two things make the naive test wrong:
-#   * in a fresh clone every file gets the checkout time, so a src file can land a few
-#     milliseconds *after* dist/main.js and the committed release is called stale;
-#   * uncommitted edits under src/ are not staleness by themselves - 2026-11-12 this
-#     warned on a release that had just been rebuilt from those very edits, because the
-#     git branch below only asked "is src dirty".
-# So ask the build's own mtimes and tolerate a 2 s checkout skew.
-plugin_is_stale() {
-    dist_t=$(stat -c %Y "$PLUGIN_DIST/main.js" 2>/dev/null) || return 1
-    [ -n "$(find "$REPO/kubeos/src" \( -name '*.tsx' -o -name '*.ts' \) \
-        -newermt "@$((dist_t + 2))" 2>/dev/null | head -1)" ]
-}
-plugin_is_stale &&
-    log "WARNING: kubeos/src is newer than dist/main.js - the release would ship an old plugin"
-VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO/kubeos/package.json" | head -1)
-[ -n "$VERSION" ] || die "cannot read the plugin version from kubeos/package.json"
+# The release name stays 0.1.0; the package version is in debian/changelog.
+VERSION=${VERSION:-0.1.0}
 NAME=kubeos-dashboard-${VERSION}-linux-amd64
 STAGE=$OUT/$NAME
 
 mkdir -p "$CACHE"
+if [ "$MODE" = vendor ]; then
+    [ -n "${FRONTEND_TGZ:-}" ] ||
+        die "--vendor needs the fork's built frontend: FRONTEND_TGZ=/path/to/frontend.tgz (see deploy/frontend/README.md)"
+    [ -s "$FRONTEND_TGZ" ] || die "FRONTEND_TGZ=$FRONTEND_TGZ is missing or empty"
+fi
 fetch_layer "$BINARY_LAYER" "$CACHE/headlamp-server.tgz"
-fetch_layer "$FRONTEND_LAYER" "$CACHE/frontend.tgz"
+if [ "$MODE" = vendor ]; then
+    cp -f "$FRONTEND_TGZ" "$CACHE/frontend.tgz"
+    FRONTEND_LAYER=sha256:$(sha256sum "$CACHE/frontend.tgz" | cut -d' ' -f1)
+    log "using fork frontend $FRONTEND_TGZ ($FRONTEND_LAYER)"
+else
+    fetch_layer "$FRONTEND_LAYER" "$CACHE/frontend.tgz"
+fi
 
 # ---- vendor -------------------------------------------------------------
 # Only on the bump path. Everything written here is meant to be committed: it is what
@@ -147,21 +147,31 @@ if [ "$MODE" = vendor ]; then
     cp -f "$CACHE/headlamp-server.tgz" "$CACHE/frontend.tgz" "$VENDOR_DIR/"
     ( cd "$VENDOR_DIR" && sha256sum headlamp-server.tgz frontend.tgz > SHA256SUMS )
     {
-        printf '# Vendored upstream Headlamp %s\n\n' "$HEADLAMP_VERSION"
-        printf 'Source: `ghcr.io/%s:%s` (linux/amd64 manifest), two layers extracted\n' "$IMAGE_REPO" "$HEADLAMP_VERSION"
-        printf 'unmodified. Written by `deploy/binary/build-binary.sh --vendor`; do not edit.\n\n'
-        printf '| file | contents | layer digest |\n|---|---|---|\n'
-        printf '| `headlamp-server.tgz` | `headlamp/headlamp-server` (static Go binary) | `%s` |\n' "$BINARY_LAYER"
-        printf '| `frontend.tgz` | `headlamp/frontend/` (built UI) | `%s` |\n\n' "$FRONTEND_LAYER"
+        printf '# Vendored Headlamp %s (KubeOS fork)\n\n' "$HEADLAMP_VERSION"
+        printf 'Source: `headlamp-server` from `ghcr.io/%s:%s` (linux/amd64 manifest);\n' "$IMAGE_REPO" "$HEADLAMP_VERSION"
+        printf '`frontend.tgz` is built from the KubeOS fork.\n'
+        printf '\n'
+        printf '| file | contents | digest |\n|---|---|---|\n'
+        printf '| `headlamp-server.tgz` | `headlamp/headlamp-server` (static Go binary), **upstream, unmodified** | `%s` |\n' "$BINARY_LAYER"
+        printf '| `frontend.tgz` | `headlamp/frontend/` (built UI), **built from the KubeOS fork** | `%s` |\n\n' "$FRONTEND_LAYER"
         printf 'Upstream is Apache-2.0: see `LICENSE` and `NOTICE` in the repository root.\n'
-        printf 'The digests above are re-verified on every build, so a modified file cannot ship.\n\n'
-        printf '**Branding overlay (2026-12-13).** The tarballs stay byte-identical, but the release is not\n'
-        printf 'upstream'"'"'s UI unchanged: `deploy/binary/brand-frontend.py` rewrites the *extracted* frontend\n'
-        printf 'after the digest check - Headlamp'"'"'s three-dot loading splash becomes a KubeOS lime ring, and\n'
-        printf 'its favicon set / `manifest.json` / description meta become KubeOS'"'"'s (`deploy/branding/`).\n'
-        printf 'This is deliberate: the browser fetches the splash and the tab icon before the plugin runs,\n'
-        printf 'so a runtime override cannot reach them. The overlay asserts its upstream anchors, so a\n'
-        printf 'Headlamp upgrade fails the build instead of silently shipping Headlamp branding.\n'
+        printf 'The digests above are re-verified on every build, so a swapped file cannot ship.\n\n'
+        printf '**The frontend is no longer upstream'"'"'s.** It is built from a clone of the pinned tag with\n'
+        printf '`deploy/frontend/patches/` applied (the KubeOS pages, compiled into the app with no runtime\n'
+        printf 'plugin), then packaged as `headlamp/frontend/` and vendored here. The patch set is the record\n'
+        printf 'of what changed; `deploy/frontend/README.md` explains the build. The Go server binary stays\n'
+        printf 'byte-identical to upstream.\n\n'
+        printf '**Branding overlay (2026-12-13).** On top of the fork, `deploy/binary/brand-frontend.py`\n'
+        printf 'rewrites the *extracted* frontend after the digest check - Headlamp'"'"'s three-dot loading\n'
+        printf 'splash is removed, and its favicon set / `manifest.json` / description meta become\n'
+        printf 'KubeOS'"'"'s (`deploy/branding/`).\n'
+        printf 'This is deliberate: the browser fetches the splash and the tab icon before the app'"'"'s scripts\n'
+        printf 'run, and there is no runtime plugin to override them. The overlay asserts its upstream\n'
+        printf 'anchors, so a Headlamp upgrade fails the build instead of silently shipping Headlamp branding.\n\n'
+        printf '**Product name (2026-12-14).** The fork'"'"'s `app/app-build-manifest.json` carries\n'
+        printf '`"product": { "productName": "KubeOS" }`, which is upstream'"'"'s own mechanism for a product\n'
+        printf 'build: it sets `REACT_APP_HEADLAMP_PRODUCT_NAME` at build time, so the document title and the\n'
+        printf 'About dialog say KubeOS without a runtime DOM rewrite.\n'
     } > "$VENDOR_DIR/README.md"
     log "vendored both layers into $VENDOR_DIR (commit this directory)"
 fi
@@ -169,7 +179,7 @@ fi
 # ---- assemble -----------------------------------------------------------
 log "assembling $NAME"
 rm -rf "$STAGE"
-mkdir -p "$STAGE/bin" "$STAGE/share/frontend" "$STAGE/share/plugins/kubeos" \
+mkdir -p "$STAGE/bin" "$STAGE/share/frontend" \
     "$STAGE/systemd" "$STAGE/console" "$STAGE/nfs" "$STAGE/lvm"
 
 TMP=$CACHE/extract
@@ -189,10 +199,9 @@ cp "$HERE/kubeos-dashboard-server.sh" "$STAGE/bin/kubeos-dashboard-server"
 chmod 0755 "$STAGE/bin/kubeos-dashboard-server"
 cp -a "$TMP/headlamp/frontend/." "$STAGE/share/frontend/"
 # Branding overlay: Headlamp's three-dot splash and its favicon set are fetched BEFORE the
-# KubeOS plugin runs, so the plugin's runtime override cannot win. They are replaced here,
-# on the extracted frontend, and nowhere else (deploy/branding/, brand-frontend.py).
+# app's scripts run, so they are replaced here, on the extracted frontend, and nowhere else
+# (deploy/branding/, brand-frontend.py).
 python3 "$HERE/brand-frontend.py" "$STAGE/share/frontend" || die "the branding overlay failed"
-cp "$PLUGIN_DIST/main.js" "$PLUGIN_DIST/package.json" "$STAGE/share/plugins/kubeos/"
 
 cp "$HERE/install.sh" "$HERE/uninstall.sh" "$STAGE/"
 cp "$HERE/kubeos-dashboard.service" "$HERE/kubeos-dashboard.env.example" "$STAGE/systemd/"
@@ -228,8 +237,8 @@ done
     printf 'binary-layer: %s\n' "$BINARY_LAYER"
     printf 'frontend-layer: %s\n' "$FRONTEND_LAYER"
     printf 'upstream-license: Apache-2.0\n'
-    printf 'upstream-unmodified: yes\n'
-    printf 'plugin-main-js: %s\n' "$(sha256sum "$PLUGIN_DIST/main.js" | cut -d' ' -f1)"
+    printf 'upstream-server-unmodified: yes\n'
+    printf 'frontend: kubeos-fork\n'
     printf 'build-date: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$STAGE/VERSION"
 

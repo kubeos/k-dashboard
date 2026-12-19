@@ -42,7 +42,7 @@ log "service removed"
 # would otherwise lose Headlamp's own preferences for the node.
 rm -rf /usr/lib/kubeos-dashboard /usr/share/kubeos-dashboard /usr/lib/kubeos-console \
     /etc/kubeos-dashboard
-log "binary, frontend, plugin, console, kubeconfig, token and certificate removed"
+log "binary, frontend, console, kubeconfig, token and certificate removed"
 
 if [ "$PURGE" -eq 1 ]; then
     rm -rf /var/lib/kubeos-dashboard

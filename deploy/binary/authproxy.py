@@ -1520,14 +1520,6 @@ class Gateway(BaseHTTPRequestHandler):
             self._busy(str(reason))
             return
 
-        # The plugin bundle is the one proxied asset worth caching. Headlamp's loader has no
-        # retry: if /plugins/kubeos/main.js fails once (a dashboard restart, a half-written
-        # file during an upgrade) the page falls back to Headlamp's own logo and wordmark and
-        # shows "Failed to load plugins". stale-while-revalidate keeps the last good bundle
-        # usable while the browser revalidates in the background, so an update still lands on
-        # the next load and a restart no longer strips the branding.
-        is_plugin = self.path == "/plugins" or self.path.startswith("/plugins/")
-
         # Every HTML page from Headlamp gets the watchdog. Buffered on purpose: the body is the
         # SPA's index (a few KB), and a Content-Length that is off by the injected script's length
         # would truncate the page instead of fixing it.
@@ -1568,11 +1560,7 @@ class Gateway(BaseHTTPRequestHandler):
             if lower == "content-length":
                 forwarded_length = value
                 continue
-            if lower == "cache-control" and is_plugin:
-                continue
             self.send_header(key, value)
-        if is_plugin:
-            self.send_header("Cache-Control", "max-age=60, stale-while-revalidate=86400")
         if forwarded_length is not None:
             self.send_header("Content-Length", forwarded_length)
         elif self.command != "HEAD":

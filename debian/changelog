@@ -1,3 +1,66 @@
+kubeos-dashboard (0.1.0-47) trixie; urgency=medium
+
+  * Removed Headlamp's Settings -> Plugins page from the frontend fork: the
+    sidebar sub-item and both plugin routes are gone, so Settings shows only
+    General and Cluster. The product has no runtime plugin any more, so the
+    page had nothing to show and its "add plugin" field could only mislead.
+  * AGENTS.md records the standing rule that every dashboard feature is built
+    into the frontend fork, never a runtime plugin.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 10:45:00 +0530
+
+kubeos-dashboard (0.1.0-46) trixie; urgency=medium
+
+  * Notifications moved from the Headlamp plugin into the frontend fork: the
+    page, its route and its sidebar entry are built into the app, and the
+    plugin's notifications.tsx and its registrations are removed. The gateway
+    endpoints and the page's behaviour are unchanged.
+  * The runtime plugin is dropped from the release. The kubeos/ plugin source
+    and its build script are removed; the release no longer ships
+    share/plugins/ or passes --plugins-dir; the installer deletes a leftover
+    plugins directory on upgrade; the branding overlay no longer preloads
+    /plugins/kubeos/main.js; the gateway no longer special-cases /plugins/*
+    caching.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 10:00:00 +0530
+
+kubeos-dashboard (0.1.0-45) trixie; urgency=medium
+
+  * Snapshots moved from the Headlamp plugin into the frontend fork: the page,
+    its route and its sidebar entry are built into the app, and the plugin no
+    longer registers them. The console endpoints and the page's behaviour are
+    unchanged. The restore hint now shows the corrected etcd 3.6 procedure:
+    move the data directory aside, then etcdutl snapshot restore with the
+    flags etcd.service uses (etcdctl dropped snapshot restore; tracked in
+    CLI_REQUIREMENTS.md).
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 09:40:00 +0530
+
+kubeos-dashboard (0.1.0-44) trixie; urgency=medium
+
+  * Rebalance moved from the Headlamp plugin into the frontend fork: the
+    page, its route and its sidebar entry are built into the app, and the
+    plugin no longer registers them. The gateway endpoint and the page's
+    behaviour are unchanged.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 09:10:00 +0530
+
+kubeos-dashboard (0.1.0-43) trixie; urgency=medium
+
+  * Helm moved from the Headlamp plugin into the frontend fork: the Helm
+    sidebar group (Releases and Install) is now built into the app and the
+    plugin no longer registers it.
+
+ -- KubeOS <mail@kubeos.in>  Wed, 16 Dec 2026 18:15:00 +0530
+
+kubeos-dashboard (0.1.0-42) trixie; urgency=medium
+
+  * "KubeOS node health" moved from the Headlamp plugin into the frontend
+    fork: the Node page renders it as a built-in DetailsGrid section and the
+    plugin no longer registers it.
+
+ -- KubeOS <mail@kubeos.in>  Wed, 16 Dec 2026 17:50:00 +0530
+
 kubeos-dashboard (0.1.0-41) trixie; urgency=medium
 
   * Join Cluster page: the two paragraphs are shorter and match the current
