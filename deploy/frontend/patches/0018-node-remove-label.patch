@@ -1,0 +1,34 @@
+--- a/frontend/src/components/common/Resource/DeleteButton.tsx
++++ b/frontend/src/components/common/Resource/DeleteButton.tsx
+@@ -165,7 +165,11 @@
+   const defaultAction: DeleteAction = settingsObj.useEvict ? 'evict' : 'delete';
+   const alternateAction: DeleteAction = defaultAction === 'evict' ? 'delete' : 'evict';
+   const label = (a: DeleteAction) =>
+-    a === 'evict' ? t('translation|Evict') : t('translation|Delete');
++    a === 'evict'
++      ? t('translation|Evict')
++      : isNode
++      ? t('translation|Remove from Cluster')
++      : t('translation|Delete');
+   const icon = (a: DeleteAction) => (a === 'evict' ? 'mdi:logout' : 'mdi:delete');
+ 
+   // Only offer actions the user is actually authorized for. Evict never applies to
+--- a/frontend/src/components/common/Resource/ResourceTableMultiActions.tsx
++++ b/frontend/src/components/common/Resource/ResourceTableMultiActions.tsx
+@@ -52,9 +52,13 @@
+           <RestartMultipleButton items={restartableItems} afterConfirm={afterConfirm} />
+         </Grid>
+       )}
+-      <Grid item>
+-        <DeleteMultipleButton items={items} afterConfirm={afterConfirm} />
+-      </Grid>
++      {/* KubeOS: a node is removed from its own row menu, so the bulk delete (the trash
++          icon above the Actions column) is not offered for nodes. */}
++      {!items.every(item => item.kind === 'Node') && (
++        <Grid item>
++          <DeleteMultipleButton items={items} afterConfirm={afterConfirm} />
++        </Grid>
++      )}
+     </Grid>
+   );
+ }

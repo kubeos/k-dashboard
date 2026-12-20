@@ -1,3 +1,29 @@
+kubeos-dashboard (0.1.0-51) trixie; urgency=medium
+
+  * Top bar: Restart, Power off and Shell now sit between the cluster title and
+    the settings gear, so the right-hand order is Restart, Power off, Shell,
+    settings, user. (0.1.0-50 shipped the first attempt, which put them next to
+    the logo; the app-bar action list, not the JSX order, controls that side.)
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 23:32:00 +0530
+
+kubeos-dashboard (0.1.0-49) trixie; urgency=medium
+
+  * Nodes list: the row menu's Delete entry is now "Remove from Cluster", and
+    the bulk-delete trash icon above the Actions column is not offered for
+    nodes. A node is removed from its own row menu, one at a time.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 22:56:00 +0530
+
+kubeos-dashboard (0.1.0-48) trixie; urgency=medium
+
+  * Fixed Logout: the user-menu entry now navigates to /kubeos-logout, so the
+    gateway revokes the session cookie and returns to the login page. Before,
+    Headlamp's own logout only cleared its token cookie, which KubeOS does not
+    use, so the session survived and a reload put the user back in.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 22:30:00 +0530
+
 kubeos-dashboard (0.1.0-47) trixie; urgency=medium
 
   * Removed Headlamp's Settings -> Plugins page from the frontend fork: the
