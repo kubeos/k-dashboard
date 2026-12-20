@@ -1,0 +1,23 @@
+--- a/frontend/src/components/App/TopBar.tsx
++++ b/frontend/src/components/App/TopBar.tsx
+@@ -530,6 +530,12 @@
+         action: null,
+       },
+       {
++        // KubeOS: the node actions sit between the cluster title and the settings gear, so
++        // the top right reads Restart · Power off · Shell · settings · user.
++        id: 'kubeos-node-actions',
++        action: <NodeActions />,
++      },
++      {
+         id: DefaultAppBarAction.SETTINGS,
+         action: <SettingsButton onClickExtra={handleMenuClose} />,
+       },
+@@ -614,7 +620,6 @@
+                 <AppBarActions
+                   appBarActions={processAppBarActions(allAppBarActions, appBarActionsProcessors)}
+                 />
+-                <NodeActions />
+               </>
+             )}
+           </Toolbar>

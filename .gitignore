@@ -24,3 +24,10 @@ debian/debhelper-build-stamp
 debian/kubeos-dashboard/
 __pycache__/
 debian/*.debhelper.log
+
+# private working notes - never published (the sync script excludes them by name)
+MEMORY.md
+AGENTS.md
+BUILD.md
+CLI_REQUIREMENTS.md
+docs/

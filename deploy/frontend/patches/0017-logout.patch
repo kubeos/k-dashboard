@@ -1,0 +1,13 @@
+--- a/frontend/src/components/App/TopBar.tsx
++++ b/frontend/src/components/App/TopBar.tsx
+@@ -146,6 +146,10 @@
+         history.push(path)
+       );
+ 
++      // KubeOS: the session is the gateway's cookie, not Headlamp's token store. A full
++      // navigation to /kubeos-logout revokes it on the server and returns to the login page.
++      window.location.href = '/kubeos-logout';
++
+       if (oidcClusterToRedirect) {
+         await redirectToOIDCLogout(oidcClusterToRedirect);
+       }
