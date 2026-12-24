@@ -56,6 +56,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 SHADOW = "/etc/shadow"
+# The administrator's address, written by the KubeOS installer (and editable on the
+# dashboard's Notifications page). It is the name the login page asks for; the password
+# stays the node's own root password in /etc/shadow.
+LOGIN_EMAIL_FILE = "/etc/kubeos/admin-email"
 SESSION_COOKIE = "kubeos_session"
 FAIL_WINDOW = 300.0          # seconds a failed attempt is remembered
 FAIL_LIMIT = 5               # wrong passwords per address before the answer is 429
@@ -161,6 +165,45 @@ def local_account(user: str) -> bool:
         return user in grp.getgrnam("sudo").gr_mem
     except KeyError:
         return False
+
+
+def login_identity() -> str:
+    """The name the administrator signs in with: the address the installer collected.
+
+    WHY the existing file and not a new setting: KubeOS already asks for an administrator
+    address at install time and writes it to /etc/kubeos/admin-email (the address the node
+    sends its alerts to). Reusing it means the login needs no new data entry and no second
+    place to keep in sync. An empty or missing file is not an error: the page falls back to
+    the `root` account name, so a node installed before the address was required can still
+    be signed into.
+    """
+    try:
+        with open(LOGIN_EMAIL_FILE, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read().strip().lower()
+    except OSError:
+        return ""
+
+
+def login_account(name: str) -> str | None:
+    """Map a typed sign-in name to the local account it authenticates.
+
+    The dashboard's sign-in name is the administrator's address, and ONLY that address:
+    `root` is not a login name here. The root password is used by the recovery screen
+    (`/kubeos-forgot`), which signs the owner in and shows the address - so the root
+    credential still works, but it is not advertised as a login name and the product
+    surface stays "sign in with your email".
+
+    The one exception is a node with no address set (installed before the installer
+    required one): there is no email to type, so `root` is accepted there or the node
+    could not be signed into at all.
+    """
+    typed = (name or "").strip()
+    if not typed:
+        return None
+    identity = login_identity()
+    if identity:
+        return "root" if typed.lower() == identity else None
+    return "root" if typed == "root" else None
 
 
 def password_ok(user: str, password: str) -> bool:
@@ -312,26 +355,270 @@ __FAVICON__
   input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:6px;
           border:1px solid #2a2f28; background:#0d0f0d; color:#e8e8e8; font-size:14px; }
   input:focus { outline:none; border-color:#c4ff2e; }
-  button { margin-top:20px; width:100%; padding:11px 12px; border:0; border-radius:6px;
-           background:#c4ff2e; color:#0b0b0b; font-weight:700; font-size:14px; cursor:pointer; }
-  button:hover { background:#d3ff5c; }
+  input::placeholder { color:#4d564b; }
+  .actions { position:relative; display:flex; align-items:center; justify-content:center;
+             margin-top:20px; }
+  #login-btn { flex:0 0 30%; padding:11px 12px; border:0; border-radius:6px;
+           background:#c4ff2e; color:#0b0b0b; font-weight:700; font-size:14px; cursor:pointer;
+           transition: transform .45s cubic-bezier(.4,0,.2,1); }
+  #login-btn:hover { background:#d3ff5c; }
+  .pw { position:relative; }
+  .pw input { padding-right:46px; }
+  .eye { position:absolute; right:4px; top:50%; transform:translateY(-50%);
+         width:38px; height:38px; display:flex; align-items:center; justify-content:center;
+         background:none; border:0; padding:0; color:#6f7a6a; cursor:pointer; }
+  .eye:hover { color:#c4ff2e; }
+  .eye .eye-closed { display:none; }
+  .eye.on .eye-open { display:none; }
+  .eye.on .eye-closed { display:block; }
+  /* Pinned to the card's right edge, out of the button's row, so the button has the whole
+     width to slide in and the link never moves with it. */
+  .forgot { position:absolute; right:0; top:50%; transform:translateY(-50%);
+            color:#9aa596; font-size:12px; text-decoration:none; white-space:nowrap; }
+  .forgot:hover { color:#c4ff2e; }
   .err { margin-top:14px; color:#ff8080; font-size:13px; min-height:18px; }
   .note { margin-top:16px; color:#6f7a6a; font-size:11px; border-top:1px solid #1d211c; padding-top:12px; }
   .note.cert { border-top:0; padding-top:6px; }
   .note.cert code { font-size:10px; word-break:break-all; color:#9aa596; }
   .note.cert a { color:#c4ff2e; text-decoration:none; }
 </style></head>
-<body><form class="card" method="post" action="/kubeos-login">
+<body><form class="card" method="post" action="/kubeos-login" autocomplete="off">
   <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
-  <label for="u">User</label>
-  <input id="u" name="user" value="__USER__" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="u">__LABEL__</label>
+  <input id="u" name="user" value="__USER__" placeholder="__PLACEHOLDER__" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
   <label for="p">Password</label>
-  <input id="p" name="password" type="password" autocomplete="current-password" autofocus>
-  <button type="submit">Log in</button>
+  <div class="pw">
+    <input id="p" name="password" type="password" autocomplete="new-password">
+    <button type="button" id="eye" class="eye" aria-label="Show password" title="Show password">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path class="eye-open" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+        <circle class="eye-open" cx="12" cy="12" r="3"/>
+        <path class="eye-closed" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+        <line class="eye-closed" x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+    </button>
+  </div>
+  <div class="actions">
+    <button id="login-btn" type="submit">Log in</button>
+    __FORGOT__
+  </div>
   <div class="err">__ERROR__</div>
-  <div class="note">This node's own account - the password you set when you installed KubeOS.</div>
+  <div class="note">__NOTE__</div>
   <div class="note cert">__CERT__</div>
+</form>
+<script>
+// A playful login button: while either field is empty it slides left and right inside the
+// card, away from the pointer, so the page cannot be submitted empty. The movement is
+// horizontal only and deterministic (it bounces between the two sides of the card), and it
+// never leaves the card. It settles the moment both fields have something in them.
+// Deliberately disabled for touch (no hover), keyboard users and reduced motion, so it can
+// never make the page unusable.
+(function () {
+  var btn = document.getElementById('login-btn');
+  var u = document.getElementById('u');
+  var p = document.getElementById('p');
+  var card = document.querySelector('.card');
+  if (!btn || !u || !p || !card) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var noHover = window.matchMedia && window.matchMedia('(hover: none)').matches;
+  if (reduce || noHover) return;
+  var ox = 0, side = 0, armed = true, lastDodge = 0;
+  function ready() { return u.value.trim().length > 0 && p.value.length > 0; }
+  function settle() {
+    if (ready()) { ox = 0; side = 0; armed = true; lastDodge = 0; btn.style.transform = ''; }
+  }
+  function dodge(ev) {
+    // Autofill can fill both fields without an input event, so settle here too.
+    if (ready()) { settle(); return; }
+    var r = btn.getBoundingClientRect();
+    // Dodge when the pointer is over the button or just outside it - not only near its
+    // centre, or the pointer could sit on the left edge and the button would not move.
+    var pad = 30;
+    var near = !(ev.clientX < r.left - pad || ev.clientX > r.right + pad ||
+                 ev.clientY < r.top - pad || ev.clientY > r.bottom + pad);
+    // One dodge per approach: the button must not re-dodge on every tiny pointer move while
+    // its own slide is still running - that is what made it look like it was vibrating.
+    // It re-arms only after the pointer has left its vicinity, so holding the pointer on it
+    // (or chasing it) gives one calm slide, not a stutter.
+    if (!near) { armed = true; return; }
+    if (!armed) return;
+    var now = Date.now();
+    if (now - lastDodge < 350) return;
+    armed = false;
+    lastDodge = now;
+    // The travel box is the button's own row, i.e. the card's content width. When the
+    // recovery link is showing, stop short of it so the link stays clickable.
+    var row = btn.parentNode.getBoundingClientRect();
+    var link = document.querySelector('.forgot');
+    var maxX = (link ? link.getBoundingClientRect().left - 12 : row.right) - r.width;
+    var minX = row.left;
+    if (maxX < minX) maxX = minX;
+    // The button's untransformed left. `offsetLeft` is layout, not the animated rect, so it
+    // stays correct while the slide is running (deriving it from r.left - ox accumulated
+    // error and pushed the button out of the card on a real browser, 2026-12-23).
+    var homeLeft = row.left + btn.offsetLeft;
+    var goRight;
+    if (side === 0) {
+      // First move: away from the pointer.
+      goRight = ev.clientX < r.left + r.width / 2;
+    } else {
+      // Then bounce: right edge -> left edge -> right edge.
+      goRight = side === -1;
+    }
+    var target = goRight ? maxX : minX;
+    side = goRight ? 1 : -1;
+    ox = target - homeLeft;
+    btn.style.transform = 'translateX(' + ox + 'px)';
+  }
+  document.addEventListener('pointermove', dodge);
+  u.addEventListener('input', settle);
+  p.addEventListener('input', settle);
+  // A resize changes the card width: drop any offset and start again from the new home.
+  window.addEventListener('resize', function () {
+    btn.style.transform = ''; ox = 0; side = 0;
+  });
+})();
+// Show/hide the password. The field is autocomplete="new-password" so the browser does not
+// offer a saved credential here (a saved "root" login used to pop up on this page).
+(function () {
+  var p = document.getElementById('p');
+  var eye = document.getElementById('eye');
+  if (!p || !eye) return;
+  eye.addEventListener('click', function () {
+    var show = p.type === 'password';
+    p.type = show ? 'text' : 'password';
+    eye.classList.toggle('on', show);
+    eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    eye.setAttribute('title', show ? 'Hide password' : 'Show password');
+  });
+})();
+</script>
+</body></html>
+"""
+
+
+FORGOT_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KubeOS - recover the sign-in address</title>
+__FAVICON__
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:#0b0b0b; color:#e8e8e8; font:14px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .card { width:min(92vw,380px); background:#111312; border:1px solid rgba(196,255,46,.25);
+          border-radius:10px; padding:28px 26px 22px; box-shadow:0 18px 50px rgba(0,0,0,.55); }
+  .brand { display:flex; align-items:baseline; gap:10px; margin-bottom:18px; }
+  .brand b { color:#c4ff2e; letter-spacing:.14em; font-size:15px; }
+  .brand span { color:#6f7a6a; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+  .lead { font-size:13px; color:#c9cfc6; margin:0 0 4px; }
+  label { display:block; font-size:12px; color:#9aa596; margin:14px 0 6px; }
+  .fixed { padding:10px 12px; border-radius:6px; border:1px solid #23271f; background:#0a0c0a;
+           color:#9aa596; font-size:14px; }
+  input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:6px;
+          border:1px solid #2a2f28; background:#0d0f0d; color:#e8e8e8; font-size:14px; }
+  input:focus { outline:none; border-color:#c4ff2e; }
+  #forgot-btn { margin-top:20px; width:100%; padding:11px 12px; border:0; border-radius:6px;
+           background:#c4ff2e; color:#0b0b0b; font-weight:700; font-size:14px; cursor:pointer; }
+  #forgot-btn:hover { background:#d3ff5c; }
+  .pw { position:relative; }
+  .pw input { padding-right:46px; }
+  .eye { position:absolute; right:4px; top:50%; transform:translateY(-50%);
+         width:38px; height:38px; display:flex; align-items:center; justify-content:center;
+         background:none; border:0; padding:0; color:#6f7a6a; cursor:pointer; }
+  .eye:hover { color:#c4ff2e; }
+  .eye .eye-closed { display:none; }
+  .eye.on .eye-open { display:none; }
+  .eye.on .eye-closed { display:block; }
+  .err { margin-top:14px; color:#ff8080; font-size:13px; min-height:18px; }
+  .back { display:block; margin-top:14px; color:#9aa596; font-size:12px; text-decoration:none; }
+  .back:hover { color:#c4ff2e; }
+</style></head>
+<body><form class="card" method="post" action="/kubeos-forgot" autocomplete="off">
+  <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
+  <p class="lead">Recover the sign-in address</p>
+  <label>User</label>
+  <div class="fixed">root</div>
+  <label for="p">Password</label>
+  <div class="pw">
+    <input id="p" name="password" type="password" autocomplete="new-password" autofocus>
+    <button type="button" id="eye" class="eye" aria-label="Show password" title="Show password">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path class="eye-open" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+        <circle class="eye-open" cx="12" cy="12" r="3"/>
+        <path class="eye-closed" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+        <line class="eye-closed" x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+    </button>
+  </div>
+  <button id="forgot-btn" type="submit">Show the address</button>
+  <div class="err">__ERROR__</div>
+  <a class="back" href="/">Back to sign in</a>
+  <script>
+  (function () {
+    var p = document.getElementById('p');
+    var eye = document.getElementById('eye');
+    if (!p || !eye) return;
+    eye.addEventListener('click', function () {
+      var show = p.type === 'password';
+      p.type = show ? 'text' : 'password';
+      eye.classList.toggle('on', show);
+      eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      eye.setAttribute('title', show ? 'Hide password' : 'Show password');
+    });
+  })();
+  </script>
 </form></body></html>
+"""
+
+
+RECOVERED_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KubeOS - sign-in address</title>
+__FAVICON__
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:#0b0b0b; color:#e8e8e8; font:14px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .card { width:min(92vw,380px); background:#111312; border:1px solid rgba(196,255,46,.25);
+          border-radius:10px; padding:28px 26px 22px; box-shadow:0 18px 50px rgba(0,0,0,.55); }
+  .brand { display:flex; align-items:baseline; gap:10px; margin-bottom:18px; }
+  .brand b { color:#c4ff2e; letter-spacing:.14em; font-size:15px; }
+  .brand span { color:#6f7a6a; font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+  .lead { font-size:13px; color:#c9cfc6; margin:0 0 10px; }
+  .addr { display:flex; align-items:center; gap:10px; padding:12px; border-radius:6px;
+          border:1px solid rgba(196,255,46,.35); background:#0d0f0d; }
+  .addr code { flex:1; color:#c4ff2e; font-size:15px; word-break:break-all; }
+  .addr button { padding:6px 10px; border:1px solid #2a2f28; border-radius:5px; background:#151814;
+                 color:#c9cfc6; font-size:12px; cursor:pointer; }
+  .addr button:hover { border-color:#c4ff2e; color:#c4ff2e; }
+  .note { margin-top:16px; color:#6f7a6a; font-size:12px; }
+  .go { display:block; margin-top:20px; padding:11px 12px; border-radius:6px; text-align:center;
+        background:#c4ff2e; color:#0b0b0b; font-weight:700; font-size:14px; text-decoration:none; }
+  .go:hover { background:#d3ff5c; }
+</style></head>
+<body><div class="card">
+  <div class="brand"><b>KUBEOS</b><span>__HOST__</span></div>
+  <p class="lead">You are signed in.</p>
+  <div class="addr"><code id="addr">__EMAIL__</code><button type="button" id="copy">Copy</button></div>
+  <p class="note">__NOTE__</p>
+  <a class="go" href="/">Continue to dashboard</a>
+  <script>
+  (function () {
+    var b = document.getElementById('copy');
+    if (!b) return;
+    b.addEventListener('click', function () {
+      var t = document.getElementById('addr').textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(t);
+      b.textContent = 'Copied';
+      setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    });
+  })();
+  </script>
+</div></body></html>
 """
 
 
@@ -1062,7 +1349,7 @@ class Gateway(BaseHTTPRequestHandler):
         page = BUSY_PAGE.replace("__REASON__", reason).replace("__FAVICON__", FAVICON_LINK).encode()
         self._send(503, page)
 
-    def _login_page(self, error: str = "", user: str = "root") -> bytes:
+    def _login_page(self, error: str = "", user: str = "", show_forgot: bool = False) -> bytes:
         if self.ca_fingerprint:
             cert = ('Certificate: <strong>KubeOS Cluster CA</strong> &middot; '
                     f'<a href="/kubeos-ca.crt">download</a><br>'
@@ -1071,15 +1358,59 @@ class Gateway(BaseHTTPRequestHandler):
                     '(on the node: <code>kubeos-trust-ca</code> prints the exact steps).')
         else:
             cert = "Certificate: this node serves a self-signed certificate (no cluster CA)."
+        # The sign-in name is the administrator address the installer collected, but it is
+        # NOT prefilled: this page is public, and the address is the owner's, so the person
+        # signing in types it. A node with no address (installed before the installer
+        # required one) falls back to the `root` account name.
+        identity = login_identity()
+        if identity:
+            label = "Email"
+            placeholder = "you@example.com"
+            note = ("Sign in with the administrator email you entered during installation, "
+                    "and the password you set for this node.")
+        else:
+            label = "User"
+            placeholder = "root"
+            note = ("This node has no administrator email set - sign in as root with the "
+                    "password you set for this node.")
+        # The recovery link is NOT on the first page: it appears only after a sign-in has
+        # failed, which is exactly when someone needs it. (The server cannot tell a wrong
+        # address from a wrong password - it answers both the same way on purpose - so the
+        # link appears after any failed attempt, not only a wrong address.)
+        forgot = ('<a class="forgot" href="/kubeos-forgot">Forgot Email?</a>'
+                  if show_forgot else "")
         # user/error come from the posted form, so escaping them is what stops this page from
         # reflecting markup. Measured 2026-11-13 before the fix: `user=" autofocus
         # onfocus="alert(1)` produced a live event-handler attribute and
         # `user="><script>alert(1)</script>` was echoed verbatim - one form post away from
         # script running as the signed-in cluster admin, on this origin.
         return (LOGIN_PAGE.replace("__HOST__", html.escape(self.hostname, quote=True))
+                .replace("__LABEL__", label)
+                .replace("__PLACEHOLDER__", placeholder)
+                .replace("__NOTE__", note)
+                .replace("__FORGOT__", forgot)
                 .replace("__USER__", html.escape(user, quote=True))
                 .replace("__ERROR__", html.escape(error))
                 .replace("__CERT__", cert)
+                .replace("__FAVICON__", FAVICON_LINK)).encode()
+
+    def _forgot_page(self, error: str = "") -> bytes:
+        return (FORGOT_PAGE.replace("__HOST__", html.escape(self.hostname, quote=True))
+                .replace("__ERROR__", html.escape(error))
+                .replace("__FAVICON__", FAVICON_LINK)).encode()
+
+    def _recovered_page(self) -> bytes:
+        identity = login_identity()
+        if identity:
+            email = html.escape(identity)
+            note = "Next time, sign in with this address instead of root."
+        else:
+            email = "(no administrator email is set on this node)"
+            note = ("Set one on the node's console: "
+                    "echo you@example.com &gt; /etc/kubeos/admin-email")
+        return (RECOVERED_PAGE.replace("__HOST__", html.escape(self.hostname, quote=True))
+                .replace("__EMAIL__", email)
+                .replace("__NOTE__", note)
                 .replace("__FAVICON__", FAVICON_LINK)).encode()
 
     def _standalone_page(self) -> bytes:
@@ -1442,20 +1773,73 @@ class Gateway(BaseHTTPRequestHandler):
                        extra=[("Retry-After", "5")])
             return
         failures = self._failure_count()
-        if not password_ok(user, password):
+        # The typed name is mapped to the local account it authenticates: the
+        # administrator's address (or `root`) means root, and the password is checked
+        # against that account's /etc/shadow hash - one password store, never two.
+        account = login_account(user)
+        if account is None:
+            # A wrong name must cost the same as a wrong password, or the response time
+            # tells an attacker whether the address is right. Run the same crypt and
+            # throw the answer away; the rate limit still caps how often this can happen.
+            password_ok("root", password)
+        if account is None or not password_ok(account, password):
             self._record_failure()
-            log(f"{self.client_address[0]} refused: bad password for {user or '(no user)'}")
+            log(f"{self.client_address[0]} refused: bad sign-in for {user or '(empty)'}")
             if failures + 1 >= FAIL_LIMIT:
-                self._send(429, self._login_page("Too many attempts - wait a few minutes."),
+                self._send(429, self._login_page("Too many attempts - wait a few minutes.",
+                                                 show_forgot=True),
                            extra=[("Retry-After", "300")])
             else:
-                self._send(401, self._login_page("Wrong user or password.", user=user or "root"))
+                wrong = ("Wrong email or password." if login_identity()
+                         else "Wrong user or password.")
+                self._send(401, self._login_page(wrong, user=user, show_forgot=True))
             return
         self._clear_failures()
-        cookie = (f"{SESSION_COOKIE}={self.sessions.issue(user)}; Path=/; HttpOnly; Secure; "
+        # The session carries the name that was actually used, so the journal (and any
+        # later per-user feature) sees the administrator's address rather than `root`.
+        name = user.strip()
+        identity = login_identity()
+        if identity and name.lower() == identity:
+            name = identity
+        cookie = (f"{SESSION_COOKIE}={self.sessions.issue(name)}; Path=/; HttpOnly; Secure; "
                   f"SameSite=Strict; Max-Age={int(self.sessions.ttl)}")
-        log(f"{self.client_address[0]} signed in as {user}")
+        log(f"{self.client_address[0]} signed in as {name}")
         self._send(303, b"", extra=[("Location", "/"), ("Set-Cookie", cookie)])
+
+    def _handle_forgot(self) -> None:
+        """The recovery screen: root password in, the sign-in address out.
+
+        It DOES sign the owner in (they proved the node's root password) and shows the
+        address before the dashboard, so the next sign-in uses the email instead of root.
+        The password check is the same /etc/shadow hash as the login, and it shares the
+        same rate limit, so this is not a second, weaker door.
+        """
+        length = self._content_length()
+        if length <= 0 or length > 4096:
+            self._send(400, self._forgot_page("That form was empty."))
+            return
+        fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        password = (fields.get("password") or [""])[0]
+        if not self.login_bucket.take():
+            log(f"{self.client_address[0]} refused: global recovery rate limit")
+            self._send(429, self._forgot_page("Too many attempts - wait a moment."),
+                       extra=[("Retry-After", "5")])
+            return
+        failures = self._failure_count()
+        if not password_ok("root", password):
+            self._record_failure()
+            log(f"{self.client_address[0]} refused: bad recovery password")
+            if failures + 1 >= FAIL_LIMIT:
+                self._send(429, self._forgot_page("Too many attempts - wait a few minutes."),
+                           extra=[("Retry-After", "300")])
+            else:
+                self._send(401, self._forgot_page("Wrong password."))
+            return
+        self._clear_failures()
+        cookie = (f"{SESSION_COOKIE}={self.sessions.issue('root')}; Path=/; HttpOnly; Secure; "
+                  f"SameSite=Strict; Max-Age={int(self.sessions.ttl)}")
+        log(f"{self.client_address[0]} recovery sign-in as root; address shown")
+        self._send(200, self._recovered_page(), extra=[("Set-Cookie", cookie)])
 
     def _handle_logout(self) -> None:
         raw = self.headers.get("Cookie") or ""
@@ -1782,6 +2166,14 @@ class Gateway(BaseHTTPRequestHandler):
                 self._send(405, self._login_page(), extra=[("Allow", "POST")])
                 return
             self._handle_login()
+            return
+        if path == "/kubeos-forgot":
+            # Public on purpose: the recovery screen is the way back in when the address is
+            # forgotten, so it cannot sit behind the login it exists to recover.
+            if self.command == "POST":
+                self._handle_forgot()
+            else:
+                self._send(200, self._forgot_page())
             return
         if path in ("/kubeos-logout", "/logout"):
             self._handle_logout()

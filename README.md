@@ -139,10 +139,23 @@ directly, the same path the Pod page's own "Terminal / Exec" button takes.
 ## Authentication
 
 The dashboard is a **host service**, not an in-cluster deployment: `kubeos-dashboard-auth`
-(the gateway) listens on `30443` with TLS and a **login page** (the node's root password),
-and `kubeos-dashboard` (Headlamp) listens on loopback behind it. There is no unauthenticated
-dashboard and no NodePort.
+(the gateway) listens on `30443` with TLS and a **login page**, and `kubeos-dashboard`
+(Headlamp) listens on loopback behind it. There is no unauthenticated dashboard and no
+NodePort.
 
+- **The sign-in name** is the administrator's email address the KubeOS installer collected
+  (`/etc/kubeos/admin-email`, the same address the node sends its alerts to). It is typed by
+  the person signing in - the page never shows it - and the password is the node's own root
+  password, checked against `/etc/shadow`. `root` is not a sign-in name; a node with no
+  address set (installed before the installer required one) falls back to it, or it could not
+  be signed into at all.
+- **Forgot the address?** After a failed sign-in the page offers **Forgot Email?**, which asks
+  for the node's root password only. A correct password signs the owner in and shows the
+  address before the dashboard, so the next sign-in uses the email. The password itself cannot
+  be recovered - a lost password means reinstalling the node.
+- **The Log in button** steps away from the pointer while either field is empty, so the form
+  cannot be submitted blank. It settles as soon as both fields have content, and the behaviour
+  is off for touch devices, keyboard users and `prefers-reduced-motion`.
 - **The browser** signs in on the gateway; the session is a signed, `HttpOnly`, `Secure`,
   `SameSite=Strict` cookie with a 12-hour expiry, and logging out revokes it on the server.
 - **The gateway** proxies `/console-api/*` to `kubeos-console` on `127.0.0.1:30444`; the
