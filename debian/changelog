@@ -1,3 +1,48 @@
+kubeos-dashboard (0.1.0-54) trixie; urgency=medium
+
+  * Login: the email and password fields no longer invite the browser's saved
+    credentials (autocomplete="off" on the form and the email field,
+    "new-password" on the password field), so a saved "root" login no longer
+    pops up on the page.
+  * Login: the password fields (sign-in and the Forgot Email? recovery screen)
+    have an eye button to show or hide what is typed.
+
+ -- KubeOS <mail@kubeos.in>  Wed, 24 Dec 2026 12:50:00 +0530
+
+kubeos-dashboard (0.1.0-53) trixie; urgency=medium
+
+  * Login: "Forgot Email?" appears beside the Log in button after a failed
+    sign-in. It asks for the node's root password only; a correct password
+    signs the owner in and shows the administrator address before the
+    dashboard, so the next sign-in uses the email. `root` is no longer a
+    sign-in name on the normal form (a node with no address set keeps it as
+    the fallback).
+  * Login: the Log in button slides left and right inside the card while
+    either field is empty, so the form cannot be submitted blank. The
+    movement is horizontal only, one calm 0.45 s slide per approach (it
+    re-arms only after the pointer leaves), and it stays inside the card;
+    it settles once both fields have content, and is off for touch,
+    keyboard and prefers-reduced-motion.
+  * Login: the Log in button is 30% of the card width, centred, and
+    Forgot Email? sits at the card's right edge so the button has the whole
+    width to slide in.
+  * Login: a wrong sign-in name now costs the same as a wrong password (the
+    crypt runs either way), so the response time does not reveal whether the
+    administrator address is right.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 23 Dec 2026 18:55:00 +0530
+
+kubeos-dashboard (0.1.0-52) trixie; urgency=medium
+
+  * Login: the sign-in name is now the administrator's email address (the one
+    the KubeOS installer collects in /etc/kubeos/admin-email) instead of
+    `root`. The address is typed by the user - the page no longer prefills it -
+    and the password is still the node's root password from /etc/shadow. `root`
+    stays accepted as a recovery alias, and a node with no address set falls
+    back to the `root` name, so an older install cannot be locked out.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 23 Dec 2026 18:05:00 +0530
+
 kubeos-dashboard (0.1.0-51) trixie; urgency=medium
 
   * Top bar: Restart, Power off and Shell now sit between the cluster title and

@@ -620,7 +620,7 @@ if [ "$DO_LOGIN" -eq 1 ]; then
     install -m 0644 "$SRC/systemd/$AUTH_SERVICE.service" "$AUTH_UNIT"
     systemctl daemon-reload
     systemctl enable "$AUTH_SERVICE" >/dev/null 2>&1
-    log "enabled $AUTH_SERVICE (login: root, or any member of sudo, with this node's password)"
+    log "enabled $AUTH_SERVICE (login: the administrator email or root, with this node's password)"
     if [ "$DO_START" -eq 1 ]; then
         systemctl restart "$AUTH_SERVICE"
         gateway_url="https://127.0.0.1:$PORT/healthz"
@@ -650,7 +650,7 @@ log "Dashboard:  https://${show_host:-<node-ip>}:$PORT/"
 log "  service   systemctl status $SERVICE"
 log "  logs      journalctl -u $SERVICE -f"
 if [ "$DO_LOGIN" -eq 1 ]; then
-    log "  login     root + this node's root password (or any account in the sudo group)"
+    log "  login     administrator email (or root) + this node's root password"
     log "  gateway   systemctl status $AUTH_SERVICE   sessions last ${SESSION_HOURS}h"
 else
     log "  login     NONE - anyone who reaches this port is cluster-admin (--no-login)"

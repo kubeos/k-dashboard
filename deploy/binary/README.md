@@ -64,8 +64,9 @@ cd kubeos-dashboard-0.1.0-linux-amd64
 ```
 
 Then open `https://<node-ip>:30443/`. The certificate is self-signed unless you pass
-`--tls-cert/--tls-key`, so the browser warns once. Sign in with the node's root password (or
-any account in the `sudo` group).
+`--tls-cert/--tls-key`, so the browser warns once. Sign in with the administrator's email
+address (the one the KubeOS installer collected in `/etc/kubeos/admin-email`) and the node's
+root password; `root` is accepted as well, and any account in the `sudo` group keeps working.
 
 `install.sh` creates the unprivileged `kubeos-dashboard` user, copies the files, writes
 `/etc/default/kubeos-dashboard` with the flags, installs the unit, enables and starts it,
@@ -91,9 +92,9 @@ whatever the kubeconfig is allowed to do, the dashboard can do. That is the same
 the container deployment's `unsafeUseServiceAccountToken`, and it is why the kubeconfig
 should be a dedicated, scoped credential rather than `admin.conf` in production. Headlamp has
 no login of its own, so `install.sh` puts the `kubeos-dashboard-auth` gateway in front of it
-(the node's root password, or any `sudo` account; `--no-login` turns this off). The gateway
-owns the public port and Headlamp listens on loopback behind it; the console is reached through
-the gateway's `/console-api/*` proxy.
+(the administrator's email or `root`, with the node's root password; `--no-login` turns this
+off). The gateway owns the public port and Headlamp listens on loopback behind it; the console
+is reached through the gateway's `/console-api/*` proxy.
 
 The unit runs with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome` and a single
 writable path (`/var/lib/kubeos-dashboard`). It listens on a high port, so it needs no
